@@ -1,6 +1,8 @@
 (ns dns.multicast.service.server
   (:require
     [clojure.core.async :as async :refer [alts!! offer!]]
+    [clojure.core.cache.wrapped :as cache]
+    [clojure.pprint :refer [pprint]]
     [dns.encoding :refer :all]
     [dns.message :refer :all]
     [socket.io.udp :refer [socket]]
@@ -25,7 +27,7 @@
 (defn listen [lookup-service lookup-ip bind-address]
   (let [running (atom true)
         query-messages (async/chan)
-        answer-messages (atom [])]                          ;;use cache with ttl
+        answers (cache/ttl-cache-factory {} :ttl 10000)]
     (socket
       bind-address
       port
@@ -67,29 +69,45 @@
           (future
             (info "listening...")
             (while @running
-              (let [timed-exit (async/timeout 1000)]
+              (let [timed-exit (async/timeout 1500)]
                 (->>
                   (distinct (drain-channel-sequence query-messages timed-exit))
                   (run!
                     (fn [[header & sections]]
                       (let [query-count (:QDCOUNT header)
-                            queries (take query-count sections)]
+                            queries (take query-count sections)
+                            known-answers (drop query-count sections)]
+
+                        (run!
+                          (fn [known-answer]
+                            (let [{type :NAME instance :RDATA ttl :TTL query-type :TYPE} known-answer]
+                              (cache/miss answers [type instance query-type] ttl))) known-answers)
 
                         (if (and (= 1 query-count) (= type:A (:QTYPE (first queries))))
-
                           (let [resource (:QNAME (first queries))]
-                            (respond a-answer ["_dns._tcp.local" resource {:host resource}]))
+                            (respond a-answer ["_dns._udp.local" resource {:host resource}]))
 
-                          (run!
-                            (fn [{type :QTYPE resource :QNAME}]
-                              (run!
-                                (fn [[_ info]]
-                                  (cond
-                                    (= type:PTR type) (respond ptr-answer info)
-                                    (= type:SRV type) (respond srv-answer info)
-                                    (= type:TXT type) (respond txt-answer info)))
-                                (lookup-service resource)))
-                            queries)))))))))
+                          (do
+                            (run!
+                              (fn [{type :QTYPE resource :QNAME}]
+                                (run!
+                                  (fn [[_ [service-type service-instance info]]]
+                                    (let [service-name (str service-instance "." service-type)
+                                          full-info [service-type service-instance info]
+                                          send-answer
+                                          (fn []
+                                            (debug service-name "answering...")
+                                            (cond
+                                              (= type:PTR type) (respond ptr-answer full-info)
+                                              (= type:SRV type) (respond srv-answer full-info)
+                                              (= type:TXT type) (respond txt-answer full-info)))]
+                                      (if-let
+                                        [ttl (cache/lookup answers [service-type service-name type])]
+                                        (if (> ttl 100)
+                                          (debug service-name "already answered" {:ttl ttl})
+                                          (send-answer))
+                                        (send-answer))))
+                                  (lookup-service resource))) queries))))))))))
 
           stop))
       :multicast address)))

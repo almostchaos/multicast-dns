@@ -31,11 +31,11 @@
         [lookup-service advertise-service]
         (service-registry
           (fn [lookup advertise]
-            (advertise "_ssh._tcp.local" name {:host host :port 22})
+            (advertise "_ssh._tcp.local" name {:host host :port 22 :ttl 2000})
             (advertise "_airplay._tcp.local" name {:host host :port 5000})
-            (advertise "_spotify-connect._tcp.local" name {:host host :port 4070 :txt {:CPath "/zc" :VERSION "1.0" :Stack "SP"}})
-            (advertise "_googlecast._tcp.local" name {:host host :port 8009})
-            (advertise "_octoprint._tcp.local" name {:host host :port 80 :txt {:bla 100}})
+            ;(advertise "_spotify-connect._tcp.local" name {:host host :port 4070 :txt {:CPath "/zc" :VERSION "1.0" :Stack "SP"}})
+            ;(advertise "_googlecast._tcp.local" name {:host host :port 8009})
+            ;(advertise "_octoprint._tcp.local" name {:host host :port 80 :txt {:bla 100}})
             [lookup advertise]))
 
         [lookup-ip advertise-ip]
