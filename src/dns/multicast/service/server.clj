@@ -83,8 +83,7 @@
                     (fn [{type :QTYPE resource :QNAME}]
                       (reduce
                         (fn [responses [service-name [service-type service-instance info]]]
-                          (let [service-record [service-type service-instance info]
-                                ttl (or (:ttl info) default-ttl)
+                          (let [ttl (or (:ttl info) default-ttl)
                                 remaining-ttl (or (get known-answers [service-type service-name type]) 0)
                                 answer (cond
                                          (= type:PTR type) ptr-answer
@@ -97,7 +96,7 @@
                                 responses)
                               (conj
                                 responses
-                                (fn [] (respond answer service-record))))))
+                                (fn [] (respond answer [service-type service-instance info]))))))
                         [] (lookup-service resource)))
                     queries))))
 
