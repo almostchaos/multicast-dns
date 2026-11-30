@@ -33,8 +33,7 @@
         (fn [_ _ packet]
           (try
             (let [message (decode-message packet)]
-              (when (query? message)
-                (offer! query-messages message)))
+              (when (query? message) (offer! query-messages message)))
             (catch Exception e
               (warn "cannot process incoming packet," (.getMessage e)))))
 
@@ -46,8 +45,7 @@
           (async/go
             (let [random-delay (long (rand 50))
                   ip (lookup-ip (:host configured-info))
-                  enhanced-info (if ip
-                                  (assoc configured-info :ip ip) configured-info)]
+                  enhanced-info (if ip (assoc configured-info :ip ip) configured-info)]
               (try
                 (async/<! (async/timeout random-delay))
                 (debug "sending response for" (str service-instance "." service-type))
@@ -75,6 +73,7 @@
                       queries (take query-count sections)
                       known-answers (take answer-count (drop query-count sections))]
 
+                  ;;add known/recent answers to cache
                   (run!
                     (fn [known-answer]
                       (let [{name :NAME instance :RDATA ttl :TTL query-type :TYPE} known-answer
