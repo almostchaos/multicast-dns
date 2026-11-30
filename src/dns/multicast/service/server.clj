@@ -2,6 +2,7 @@
   (:require
     [clojure.core.async :as async :refer [alts!! offer!]]
     [clojure.core.cache.wrapped :as cache]
+    [clojure.math :refer [round]]
     [clojure.string :as string]
     [dns.encoding :refer :all]
     [dns.message :refer :all]
@@ -84,35 +85,27 @@
 
                   (run!
                     (fn [{type :QTYPE resource :QNAME}]
-                      (if (= type:A type)
-                        (when-let [ip (lookup-ip resource)]
-                          (let [normalized-host (string/lower-case resource)
-                                ip-str (string/join "." ip)]
-                            (if-let [ttl (cache/lookup answers [normalized-host ip-str type:A])]
-                              (if (> ttl 100)
-                                (debug resource "already answered" {:ttl ttl})
-                                (respond a-answer ["_dns._udp.local" resource {:host resource :ip ip}]))
-                              (respond a-answer ["_dns._udp.local" resource {:host resource :ip ip}]))))
-                        (run!
-                          (fn [[_ [service-type service-instance info]]]
-                            (let [service-name (str service-instance "." service-type)
-                                  full-info [service-type service-instance info]
-                                  send-answer
-                                  (fn []
-                                    (debug service-name "answering...")
-                                    (cond
-                                      (= type:PTR type) (respond ptr-answer full-info)
-                                      (= type:SRV type) (respond srv-answer full-info)
-                                      (= type:TXT type) (respond txt-answer full-info)))]
-                              (if-let
-                                [ttl (cache/lookup answers [(string/lower-case service-type)
-                                                            (string/lower-case service-name)
-                                                            type])]
-                                (if (> ttl 100)
-                                  (debug service-name "already answered" {:ttl ttl})
-                                  (send-answer))
-                                (send-answer))))
-                          (lookup-service resource))))
+                      (run!
+                        (fn [[_ [service-type service-instance info]]]
+                          (let [service-name (str service-instance "." service-type)
+                                full-info [service-type service-instance info]
+                                ttl (or (:ttl full-info) 120)
+                                send-answer
+                                (fn []
+                                  (debug service-name "answering...")
+                                  (cond
+                                    (= type:PTR type) (respond ptr-answer full-info)
+                                    (= type:SRV type) (respond srv-answer full-info)
+                                    (= type:TXT type) (respond txt-answer full-info)))]
+                            (if-let
+                              [remaining-ttl (cache/lookup answers [(string/lower-case service-type)
+                                                                    (string/lower-case service-name)
+                                                                    type])]
+                              (if (> (/ ttl 2) remaining-ttl)
+                                (debug service-name "already answered" {:ttl remaining-ttl})
+                                (send-answer))
+                              (send-answer))))
+                        (lookup-service resource)))
                     queries))))))))
 
     stop))
