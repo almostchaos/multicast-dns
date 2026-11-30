@@ -1,7 +1,6 @@
 (ns dns.multicast.service.server
   (:require
     [clojure.core.async :as async :refer [alts!! offer!]]
-    [clojure.pprint :refer [pprint]]
     [dns.encoding :refer :all]
     [dns.message :refer :all]
     [socket.nio.udp :refer [socket]]
@@ -10,6 +9,7 @@
 
 (def port 5353)
 (def address "224.0.0.251")
+(def default-ttl 120)
 
 (defn- answer? [message]
   (:QR (first message)))
@@ -85,14 +85,14 @@
                         (fn [[_ [service-type service-instance info]]]
                           (let [service-name (str service-instance "." service-type)
                                 full-info [service-type service-instance info]
-                                ttl (or (:ttl full-info) 120)
-                                remaining-ttl (get known-answers [service-type service-name type])
+                                ttl (or (:ttl full-info) default-ttl)
+                                remaining-ttl (or (get known-answers [service-type service-name type]) 0)
                                 answer (cond
                                          (= type:PTR type) ptr-answer
                                          (= type:SRV type) srv-answer
                                          (= type:TXT type) txt-answer)]
 
-                            (if (and remaining-ttl (> remaining-ttl (/ ttl 2)))
+                            (if (> remaining-ttl (/ ttl 2))
                               (fn [] (debug service-name "still valid known answer" {:ttl remaining-ttl}))
                               (fn [] (respond answer full-info)))))
                         (lookup-service resource)))
