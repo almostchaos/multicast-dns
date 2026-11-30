@@ -7,12 +7,14 @@
 
         lookup
         (fn [query]
-          (filter
-            (fn [[name _]]
-              (and
-                (not (empty? name))
-                (string/ends-with? (string/lower-case name) query)))
-            @resources))
+          (when query
+            (let [normalized-query (string/lower-case query)]
+              (filter
+                (fn [[name _]]
+                  (and
+                    (not (empty? name))
+                    (string/ends-with? (string/lower-case name) normalized-query)))
+                @resources))))
 
         register
         (fn [service-type service-instance info]
