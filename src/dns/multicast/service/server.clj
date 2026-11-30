@@ -84,8 +84,8 @@
                       (map
                         (fn [[_ [service-type service-instance info]]]
                           (let [service-name (str service-instance "." service-type)
-                                full-info [service-type service-instance info]
-                                ttl (or (:ttl full-info) default-ttl)
+                                service-record [service-type service-instance info]
+                                ttl (or (:ttl service-record) default-ttl)
                                 remaining-ttl (or (get known-answers [service-type service-name type]) 0)
                                 answer (cond
                                          (= type:PTR type) ptr-answer
@@ -94,7 +94,7 @@
 
                             (if (> remaining-ttl (/ ttl 2))
                               (fn [] (debug service-name "still valid known answer" {:ttl remaining-ttl}))
-                              (fn [] (respond answer full-info)))))
+                              (fn [] (respond answer service-record)))))
                         (lookup-service resource)))
                     queries))))
 
