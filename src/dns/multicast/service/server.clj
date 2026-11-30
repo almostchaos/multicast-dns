@@ -81,11 +81,10 @@
 
                   (map
                     (fn [{type :QTYPE resource :QNAME}]
-                      (map
-                        (fn [[_ [service-type service-instance info]]]
-                          (let [service-name (str service-instance "." service-type)
-                                service-record [service-type service-instance info]
-                                ttl (or (:ttl service-record) default-ttl)
+                      (reduce
+                        (fn [responses [service-name [service-type service-instance info]]]
+                          (let [service-record [service-type service-instance info]
+                                ttl (or (:ttl info) default-ttl)
                                 remaining-ttl (or (get known-answers [service-type service-name type]) 0)
                                 answer (cond
                                          (= type:PTR type) ptr-answer
@@ -93,9 +92,13 @@
                                          (= type:TXT type) txt-answer)]
 
                             (if (> remaining-ttl (/ ttl 2))
-                              (fn [] (debug service-name "still valid known answer" {:ttl remaining-ttl}))
-                              (fn [] (respond answer service-record)))))
-                        (lookup-service resource)))
+                              (do
+                                (debug service-name "still valid known answer" {:ttl remaining-ttl})
+                                responses)
+                              (conj
+                                responses
+                                (fn [] (respond answer service-record))))))
+                        [] (lookup-service resource)))
                     queries))))
 
             (flatten)
