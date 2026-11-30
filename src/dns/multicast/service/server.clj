@@ -1,7 +1,7 @@
 (ns dns.multicast.service.server
   (:require
     [clojure.core.async :as async :refer [alts!! offer!]]
-    [clojure.core.cache.wrapped :as cache]
+    [clojure.pprint :refer [pprint]]
     [dns.encoding :refer :all]
     [dns.message :refer :all]
     [socket.nio.udp :refer [socket]]
@@ -83,28 +83,23 @@
                     (fn [{type :QTYPE resource :QNAME}]
                       (map
                         (fn [[_ [service-type service-instance info]]]
-                          (fn []
-                            (let [service-name (str service-instance "." service-type)
-                                  full-info [service-type service-instance info]
-                                  ttl (or (:ttl full-info) 120)
-                                  send-answer
-                                  (fn []
-                                    (cond
-                                      (= type:PTR type) (respond ptr-answer full-info)
-                                      (= type:SRV type) (respond srv-answer full-info)
-                                      (= type:TXT type) (respond txt-answer full-info)))]
-                              (if-let
-                                [remaining-ttl (get known-answers [service-type service-name type])]
-                                (if (> remaining-ttl (/ ttl 2))
-                                  (debug service-name "still valid known answer" {:ttl remaining-ttl})
-                                  (send-answer))
-                                (send-answer)))))
+                          (let [service-name (str service-instance "." service-type)
+                                full-info [service-type service-instance info]
+                                ttl (or (:ttl full-info) 120)
+                                remaining-ttl (get known-answers [service-type service-name type])
+                                answer (cond
+                                         (= type:PTR type) ptr-answer
+                                         (= type:SRV type) srv-answer
+                                         (= type:TXT type) txt-answer)]
+
+                            (if (and remaining-ttl (> remaining-ttl (/ ttl 2)))
+                              (fn [] (debug service-name "still valid known answer" {:ttl remaining-ttl}))
+                              (fn [] (respond answer full-info)))))
                         (lookup-service resource)))
                     queries))))
 
-            flatten
-            (run!
-              (fn [proc]
-                (proc)))))))
+            (flatten)
+            (run! (fn [proc]
+                    (proc)))))))
 
     stop))
