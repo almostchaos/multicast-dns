@@ -70,14 +70,11 @@
                 (let [query-count (:QDCOUNT header)
                       answer-count (:ANCOUNT header)
                       queries (take query-count sections)
+                      answers (take answer-count (drop query-count sections))
                       known-answers
                       (reduce
                         (fn [answers {name :NAME rdata :RDATA ttl :TTL type :TYPE}]
-                          (assoc answers [name rdata type] ttl))
-                        {}
-                        (take
-                          answer-count
-                          (drop query-count sections)))]
+                          (assoc answers [name rdata type] ttl)) {} answers)]
 
                   (map
                     (fn [{type :QTYPE resource :QNAME}]
@@ -96,7 +93,7 @@
                                 responses)
                               (conj
                                 responses
-                                (fn [] (respond answer [service-type service-instance info]))))))
+                                (partial respond answer [service-type service-instance info])))))
                         [] (lookup-service resource)))
                     queries))))
 
