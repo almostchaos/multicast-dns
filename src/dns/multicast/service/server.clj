@@ -81,19 +81,18 @@
                       (reduce
                         (fn [responses [service-name [service-type service-instance info]]]
                           (let [ttl (or (:ttl info) default-ttl)
-                                remaining-ttl (or (get known-answers [service-type service-name type]) 0)
-                                answer (cond
-                                         (= type:PTR type) ptr-answer
-                                         (= type:SRV type) srv-answer
-                                         (= type:TXT type) txt-answer)]
-
-                            (if (> remaining-ttl (/ ttl 2))
-                              (do
-                                (debug service-name "still valid known answer" {:ttl remaining-ttl})
-                                responses)
-                              (conj
-                                responses
-                                (partial respond answer [service-type service-instance info])))))
+                                remaining-ttl (or (get known-answers [service-type service-name type]) 0)]
+                            (if-let [answer (cond
+                                              (= type:PTR type) ptr-answer
+                                              (= type:SRV type) srv-answer
+                                              (= type:TXT type) txt-answer)]
+                              (if (> remaining-ttl (/ ttl 2))
+                                (do
+                                  (debug service-name "still valid known answer" {:ttl remaining-ttl})
+                                  responses)
+                                (conj
+                                  responses
+                                  (partial respond answer [service-type service-instance info]))))))
                         [] (lookup-service resource)))
                     queries))))
 
