@@ -59,7 +59,7 @@
           (async/close! query-messages)
           (debug "stopped listening"))]
 
-    (future
+    (go
       (info "listening...")
       (while @running
         (let [timed-exit (async/timeout 1500)]
