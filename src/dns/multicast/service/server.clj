@@ -1,6 +1,6 @@
 (ns dns.multicast.service.server
   (:require
-    [clojure.core.async :as async :refer [alts!! offer!]]
+    [clojure.core.async :as async :refer [<! alts!! go offer!]]
     [dns.encoding :refer :all]
     [dns.message :refer :all]
     [socket.nio.udp :refer [socket]]
@@ -26,6 +26,7 @@
 (defn listen [lookup-service lookup-ip bind-address]
   (let [running (atom true)
         query-messages (async/chan (async/sliding-buffer 64))
+        answer-messages (async/chan (async/sliding-buffer 64))
 
         receive
         (fn [_ _ packet]
@@ -65,7 +66,7 @@
           (->>
             (distinct
               (drain-channel-sequence query-messages timed-exit))
-            (map
+            (run!
               (fn [[header & sections]]
                 (let [query-count (:QDCOUNT header)
                       answer-count (:ANCOUNT header)
@@ -76,28 +77,25 @@
                         (fn [answers {name :NAME rdata :RDATA ttl :TTL type :TYPE}]
                           (assoc answers [name rdata type] ttl)) {} answers)]
 
-                  (map
+                  (run!
                     (fn [{type :QTYPE resource :QNAME}]
-                      (reduce
-                        (fn [responses [service-name [service-type service-instance info]]]
-                          (let [ttl (or (:ttl info) default-ttl)
-                                remaining-ttl (or (get known-answers [service-type service-name type]) 0)]
-                            (if-let [answer (cond
-                                              (= type:PTR type) ptr-answer
-                                              (= type:SRV type) srv-answer
-                                              (= type:TXT type) txt-answer)]
+                      (if-let [answer (cond
+                                        (= type:PTR type) ptr-answer
+                                        (= type:SRV type) srv-answer
+                                        (= type:TXT type) txt-answer)]
+                        (run!
+                          (fn [[service-name [service-type service-instance info]]]
+                            (let [ttl (or (:ttl info) default-ttl)
+                                  remaining-ttl (or (get known-answers [service-type service-name type]) 0)]
                               (if (> remaining-ttl (/ ttl 2))
-                                (do
-                                  (debug service-name "still valid known answer" {:ttl remaining-ttl})
-                                  responses)
-                                (conj
-                                  responses
-                                  (partial respond answer [service-type service-instance info]))))))
-                        [] (lookup-service resource)))
-                    queries))))
-
-            (flatten)
-            (run! (fn [proc]
-                    (proc)))))))
+                                (debug service-name "still valid known answer" {:ttl remaining-ttl})
+                                (offer!
+                                  answer-messages
+                                  (partial respond answer [service-type service-instance info])))))
+                          (lookup-service resource))))
+                    queries))))))))
+    (go
+      (while @running
+        ((<! answer-messages))))
 
     stop))
