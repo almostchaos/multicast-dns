@@ -84,14 +84,13 @@
                                         (= type:SRV type) srv-answer
                                         (= type:TXT type) txt-answer)]
                         (run!
-                          (fn [[service-name [service-type service-instance info]]]
-                            (let [ttl (or (:ttl info) default-ttl)
+                          (fn [[service-name service-record]]
+                            (let [[service-type _ info] service-record
+                                  ttl (or (:ttl info) default-ttl)
                                   remaining-ttl (or (get known-answers [service-type service-name type]) 0)]
                               (if (> remaining-ttl (/ ttl 2))
-                                (debug service-name "still valid known answer" {:ttl remaining-ttl})
-                                (offer!
-                                  answer-messages
-                                  (partial respond answer [service-type service-instance info])))))
+                                (debug service-name "valid known answer" {:ttl remaining-ttl})
+                                (offer! answer-messages (partial respond answer service-record)))))
                           (lookup-service resource))))
                     queries))))))))
     (go
