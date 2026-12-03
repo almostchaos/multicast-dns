@@ -92,6 +92,7 @@
                               (offer! answer-messages (partial respond answer service-record)))))
                         (lookup-service resource))))
                   queries)))))))
+
     (go
       (while @running
         ((<! answer-messages))))
