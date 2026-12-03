@@ -94,7 +94,6 @@
                   queries)))))))
 
     (go
-      (while @running
-        ((<! answer-messages))))
+      (while @running ((<! answer-messages))))
 
     stop))
