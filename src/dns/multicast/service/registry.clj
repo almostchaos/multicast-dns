@@ -8,18 +8,30 @@
         lookup
         (fn [query]
           (when query
-            (let [normalized-query (string/lower-case query)]
-              (filter
-                (fn [[name _]]
-                  (and
-                    (not (empty? name))
-                    (string/ends-with? (string/lower-case name) normalized-query)))
-                @services))))
+            (if-let [normalized-query (string/lower-case query)]
+              (if (= normalized-query "_services._dns-sd._udp.local")
+                (map
+                  (fn [type] ["_services._dns-sd._udp.local" type {}])
+                  (distinct
+                    (map
+                      (fn [[name _]]
+                        (let [parts (string/split name #"\.")
+                              position (- (count parts) 3)
+                              last-3 (drop position parts)]
+                          ["_services._dns-sd._udp.local" (string/join "." last-3) {:ttl 1000}]))
+                      (filter
+                        (fn [[name _]]
+                          (or (string/ends-with? name "_udp.local") (string/ends-with? name "_tcp.local")))
+                        @services))))
+                (filter
+                  (fn [[name _]]
+                    (string/ends-with? name normalized-query))
+                  @services)))))
 
         register
-        (fn [type instance info]
-          (let [name (string/lower-case (str instance "." type))]
-            (swap! services assoc name [type instance info])))]
+        (fn [type instance-prefix info]
+          (let [name (string/lower-case (str instance-prefix "." type))]
+            (swap! services assoc name [type name info])))]
 
     (fn [control] (control lookup register))))
 

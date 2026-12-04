@@ -47,7 +47,7 @@
                   enhanced-info (if ip (assoc configured-info :ip ip) configured-info)]
               (try
                 (async/<! (async/timeout random-delay))
-                (debug "sending response for" (str service-instance "." service-type))
+                (debug "sending response" service-type "->" service-instance)
                 (send-socket address port (answer service-type service-instance enhanced-info))
                 (catch Exception e
                   (warn "cannot respond to query," (.getMessage e)))))))
@@ -83,12 +83,12 @@
                                          (= type:SRV type) srv-answer
                                          (= type:TXT type) txt-answer)]
                          (run!
-                           (fn [[service-name service-record]]
-                             (let [[service-type _ info] service-record
+                           (fn [[_ service-record]]
+                             (let [[service-type service-instance info] service-record
                                    ttl (or (:ttl info) default-ttl)
-                                   remaining-ttl (or (get known-answers [service-type service-name type]) 0)]
+                                   remaining-ttl (or (get known-answers [service-type service-instance type]) 0)]
                                (if (> remaining-ttl (/ ttl 2))
-                                 (debug service-name "valid known answer" {:ttl remaining-ttl})
+                                 (debug "known answer" {:ttl remaining-ttl} service-type "->" service-instance )
                                  (offer! answer-messages (partial respond answer service-record)))))
                            (lookup-service name))))
                      queries)))))))
