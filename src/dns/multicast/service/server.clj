@@ -37,7 +37,7 @@
               (warn "cannot process incoming packet," (.getMessage e)))))
 
         [send-socket close-socket]
-        (socket bind-address port receive (fn [send close] [send close]) :multicast address)
+        (socket bind-address port receive (fn [& args] args) :multicast address)
 
         respond
         (fn [answer [service-type service-instance configured-info]]
@@ -62,36 +62,36 @@
     (go
       (info "listening...")
       (while @running
-        (->>
-          (distinct
-            (drain-channel-sequence query-messages (async/timeout 1500)))
-          (run!
-            (fn [[header & sections]]
-              (let [query-count (:QDCOUNT header)
-                    answer-count (:ANCOUNT header)
-                    queries (take query-count sections)
-                    answers (take answer-count (drop query-count sections))
-                    known-answers
-                    (reduce
-                      (fn [answers {name :NAME rdata :RDATA ttl :TTL type :TYPE}]
-                        (assoc answers [name rdata type] ttl)) {} answers)]
+        (->> query-messages
+            (drain-channel-sequence (async/timeout 1500))
+            (distinct)
+            (run!
+              (fn [[header & sections]]
+                (let [query-count (:QDCOUNT header)
+                      answer-count (:ANCOUNT header)
+                      queries (take query-count sections)
+                      answers (take answer-count (drop query-count sections))
+                      known-answers
+                      (reduce
+                        (fn [answers {name :NAME rdata :RDATA ttl :TTL type :TYPE}]
+                          (assoc answers [name rdata type] ttl)) {} answers)]
 
-                (run!
-                  (fn [{type :QTYPE name :QNAME}]
-                    (if-let [answer (cond
-                                      (= type:PTR type) ptr-answer
-                                      (= type:SRV type) srv-answer
-                                      (= type:TXT type) txt-answer)]
-                      (run!
-                        (fn [[service-name service-record]]
-                          (let [[service-type _ info] service-record
-                                ttl (or (:ttl info) default-ttl)
-                                remaining-ttl (or (get known-answers [service-type service-name type]) 0)]
-                            (if (> remaining-ttl (/ ttl 2))
-                              (debug service-name "valid known answer" {:ttl remaining-ttl})
-                              (offer! answer-messages (partial respond answer service-record)))))
-                        (lookup-service name))))
-                  queries)))))))
+                  (run!
+                    (fn [{type :QTYPE name :QNAME}]
+                      (if-let [answer (cond
+                                        (= type:PTR type) ptr-answer
+                                        (= type:SRV type) srv-answer
+                                        (= type:TXT type) txt-answer)]
+                        (run!
+                          (fn [[service-name service-record]]
+                            (let [[service-type _ info] service-record
+                                  ttl (or (:ttl info) default-ttl)
+                                  remaining-ttl (or (get known-answers [service-type service-name type]) 0)]
+                              (if (> remaining-ttl (/ ttl 2))
+                                (debug service-name "valid known answer" {:ttl remaining-ttl})
+                                (offer! answer-messages (partial respond answer service-record)))))
+                          (lookup-service name))))
+                    queries)))))))
 
     (go
       (while @running ((<! answer-messages))))
