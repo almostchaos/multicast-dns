@@ -214,7 +214,7 @@
 
 (deftest a-answer-test
   (testing "A answer with default TTL"
-    (let [message (a-answer nil nil {:host ["my-host" "local"] :ip ["192" "168" "0" "244"]})
+    (let [message (a-answer nil nil {:host "my-host.local" :ip ["192" "168" "0" "244"]})
           decoded (encoding/decode-message message)
           header (first decoded)
           answers (rest decoded)
@@ -230,7 +230,7 @@
       (is (= "192.168.0.244" (:RDATA a-record)))))
 
   (testing "A answer with custom TTL"
-    (let [message (a-answer nil nil {:host ["my-host" "local"] :ip ["10" "0" "0" "1"] :ttl 60})
+    (let [message (a-answer nil nil {:host "my-host.local" :ip ["10" "0" "0" "1"] :ttl 60})
           decoded (encoding/decode-message message)
           header (first decoded)
           a-record (second decoded)]
