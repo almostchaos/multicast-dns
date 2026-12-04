@@ -3,7 +3,7 @@
   (:require [clojure.string :as string]))
 
 (defn create-service-registry []
-  (let [resources (atom {})
+  (let [services (atom {})
 
         lookup
         (fn [query]
@@ -14,24 +14,24 @@
                   (and
                     (not (empty? name))
                     (string/ends-with? (string/lower-case name) normalized-query)))
-                @resources))))
+                @services))))
 
         register
-        (fn [service-type service-instance info]
-          (let [name (string/lower-case (str service-instance "." service-type))]
-            (swap! resources assoc name [service-type service-instance info])))]
+        (fn [type instance info]
+          (let [name (string/lower-case (str instance "." type))]
+            (swap! services assoc name [type instance info])))]
 
     (fn [control] (control lookup register))))
 
 (defn create-ip-registry []
-  (let [resources (atom {})
+  (let [hosts (atom {})
         lookup
         (fn [hostname]
           (when hostname
-            (get @resources (string/lower-case hostname))))
+            (get @hosts (string/lower-case hostname))))
 
         register
         (fn [hostname ip]
-          (swap! resources assoc (string/lower-case hostname) ip))]
+          (swap! hosts assoc (string/lower-case hostname) ip))]
 
     (fn [control] (control lookup register))))

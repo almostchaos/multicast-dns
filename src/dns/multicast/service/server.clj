@@ -77,7 +77,7 @@
                         (assoc answers [name rdata type] ttl)) {} answers)]
 
                 (run!
-                  (fn [{type :QTYPE resource :QNAME}]
+                  (fn [{type :QTYPE name :QNAME}]
                     (if-let [answer (cond
                                       (= type:PTR type) ptr-answer
                                       (= type:SRV type) srv-answer
@@ -90,7 +90,7 @@
                             (if (> remaining-ttl (/ ttl 2))
                               (debug service-name "valid known answer" {:ttl remaining-ttl})
                               (offer! answer-messages (partial respond answer service-record)))))
-                        (lookup-service resource))))
+                        (lookup-service name))))
                   queries)))))))
 
     (go
