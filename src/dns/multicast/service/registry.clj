@@ -10,23 +10,24 @@
           (when query
             (if-let [normalized-query (string/lower-case query)]
               (if (= normalized-query "_services._dns-sd._udp.local")
-                (map
-                  (fn [type] ["_services._dns-sd._udp.local" type {}])
-                  (distinct
-                    (map
-                      (fn [[name _]]
-                        (let [parts (string/split name #"\.")
-                              position (- (count parts) 3)
-                              last-3 (drop position parts)]
-                          ["_services._dns-sd._udp.local" (string/join "." last-3) {:ttl 1000}]))
-                      (filter
-                        (fn [[name _]]
-                          (or (string/ends-with? name "_udp.local") (string/ends-with? name "_tcp.local")))
-                        @services))))
+                (->> @services
+                     (filter
+                       (fn [[name _]]
+                         (or
+                           (string/ends-with? name "_udp.local")
+                           (string/ends-with? name "_tcp.local"))))
+                     (map
+                       (fn [[name _]]
+                         (let [parts (string/split name #"\.")
+                               position (- (count parts) 3)
+                               service-instance (string/join "." (drop position parts))]
+                           ["_services._dns-sd._udp.local" service-instance {:ttl 120}])))
+                     (distinct)
+                     (map
+                       (fn [type] ["_services._dns-sd._udp.local" type {:ttl 120}])))
+
                 (filter
-                  (fn [[name _]]
-                    (string/ends-with? name normalized-query))
-                  @services)))))
+                  (fn [[name _]] (string/ends-with? name normalized-query)) @services)))))
 
         register
         (fn [type instance-prefix info]
