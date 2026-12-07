@@ -40,15 +40,16 @@
         (socket bind-address port receive (fn [& args] args) :multicast address)
 
         respond
-        (fn [answer [service-type service-instance configured-info]]
+        (fn [answer service-record]
           (async/go
-            (let [random-delay (long (rand 50))
-                  ip (lookup-ip (:host configured-info))
-                  enhanced-info (if ip (assoc configured-info :ip ip) configured-info)]
+            (let [{service-type :type service-instance :instance host :host} service-record
+                  random-delay (long (rand 50))
+                  {ip :ip} (when host (lookup-ip host))
+                  record (if ip (assoc service-record :ip ip) service-record)]
               (try
                 (async/<! (async/timeout random-delay))
-                (debug "sending response" service-type "->" service-instance)
-                (send-socket address port (answer service-type service-instance enhanced-info))
+                (debug "sending response" (or service-type host) "->" (or service-instance ip))
+                (send-socket address port (answer record))
                 (catch Exception e
                   (warn "cannot respond to query," (.getMessage e)))))))
         stop
@@ -74,26 +75,32 @@
                        known-answers
                        (reduce
                          (fn [answers {name :NAME rdata :RDATA ttl :TTL type :TYPE}]
-                           (assoc answers [name rdata type] ttl)) {} answers)]
+                           (let [key [name rdata type]]
+                             (assoc answers key ttl))) {} answers)]
 
                    (run!
                      (fn [{type :QTYPE name :QNAME}]
-                       (if-let [answer (cond
-                                         (= type:PTR type) ptr-answer
-                                         (= type:SRV type) srv-answer
-                                         (= type:TXT type) txt-answer)]
-                         (run!
-                           (fn [[_ service-record]]
-                             (let [[service-type service-instance info] service-record
-                                   ttl (or (:ttl info) default-ttl)
-                                   remaining-ttl (or (get known-answers [service-type service-instance type]) 0)]
-                               (if (> remaining-ttl (/ ttl 2))
-                                 (debug "known answer" {:ttl remaining-ttl} service-type "->" service-instance )
-                                 (offer! answer-messages (partial respond answer service-record)))))
-                           (lookup-service name))))
+                       (let [[answer service-records]
+                             (cond
+                               (= type:PTR type) [ptr-answer (lookup-service name)]
+                               (= type:SRV type) [srv-answer (lookup-service name)]
+                               (= type:TXT type) [txt-answer (lookup-service name)]
+                               (= type:A type) [a-answer (lookup-ip name)])]
+
+                         (if answer
+                           (run!
+                             (fn [service-record]
+                               (let [{service-type :type service-instance :instance} service-record
+                                     ttl (or (:ttl service-record) default-ttl)
+                                     key [service-type service-instance type]
+                                     remaining-ttl (or (get known-answers key) 0)]
+                                 (if (> remaining-ttl (/ ttl 2))
+                                   (debug "known answer" {:ttl remaining-ttl} service-type "->" service-instance)
+                                   (offer! answer-messages (partial respond answer service-record)))))
+                             service-records))))
                      queries)))))))
 
-    (go
-      (while @running ((<! answer-messages))))
+      (go
+        (while @running ((<! answer-messages))))
 
     stop))

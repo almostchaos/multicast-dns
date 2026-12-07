@@ -21,18 +21,19 @@
                          (let [parts (string/split name #"\.")
                                position (- (count parts) 3)
                                service-instance (string/join "." (drop position parts))]
-                           ["_services._dns-sd._udp.local" service-instance {:ttl 120}])))
-                     (distinct)
-                     (map
-                       (fn [type] ["_services._dns-sd._udp.local" type {:ttl 120}])))
+                           {:type "_services._dns-sd._udp.local" :instance service-instance})))
+                     (distinct))
 
-                (filter
-                  (fn [[name _]] (string/ends-with? name normalized-query)) @services)))))
+                (->> @services
+                     (filter
+                       (fn [[name _]] (string/ends-with? name normalized-query)))
+                     (map
+                       (fn [[_ record]] record)))))))
 
         register
         (fn [type instance-prefix info]
           (let [name (string/lower-case (str instance-prefix "." type))]
-            (swap! services assoc name [type name info])))]
+            (swap! services assoc type (assoc info :type type :instance name))))]
 
     (fn [control] (control lookup register))))
 
@@ -40,11 +41,14 @@
   (let [hosts (atom {})
         lookup
         (fn [hostname]
-          (when hostname
-            (get @hosts (string/lower-case hostname))))
+            (if-let [ips (when hostname (get @hosts (string/lower-case hostname)))]
+              (map (fn [ip] {:host hostname :ip ip}) ips) []))
 
         register
         (fn [hostname ip]
-          (swap! hosts assoc (string/lower-case hostname) ip))]
+          (let [host (string/lower-case hostname)
+                ips (get @hosts host)]
+            (swap! hosts assoc host
+                   (if ips (conj ips ip) [ip]))))]
 
     (fn [control] (control lookup register))))

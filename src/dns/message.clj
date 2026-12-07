@@ -44,7 +44,7 @@
         :ARCOUNT 0)
       (encode-question service-path type:A class:IN))))
 
-(defn ptr-answer [service-path instance {host :host ip :ip port :port txt :txt time-to-live :ttl}]
+(defn ptr-answer [{service-path :type instance :instance host :host ip :ip port :port txt :txt time-to-live :ttl}]
   (let [priority 0
         weight 0
         service-name (split service-path dot)
@@ -79,7 +79,7 @@
       (when a-answer?
         (encode-answer host type:A class:IN ttl (encode-address-data ip))))))
 
-(defn srv-answer [_ instance {hostname :host ip :ip port :port txt :txt time-to-live :ttl}]
+(defn srv-answer [{instance :instance hostname :host ip :ip port :port txt :txt time-to-live :ttl}]
   (let [priority 0
         weight 0
         service-instance (split instance dot)
@@ -109,7 +109,7 @@
       (when a-answer?
         (encode-answer host type:A class:IN ttl (encode-address-data ip))))))
 
-(defn txt-answer [_ instance {txt :txt time-to-live :ttl}]
+(defn txt-answer [{instance :instance txt :txt time-to-live :ttl}]
   (let [service-instance (split instance dot)
         ttl (or time-to-live 120)]
     (byte-array-concat
@@ -130,7 +130,7 @@
         :ARCOUNT 0)
       (encode-answer service-instance type:TXT class:IN ttl (encode-txt-data txt)))))
 
-(defn a-answer [_ _ {host :host ip :ip time-to-live :ttl}]
+(defn a-answer [{host :host ip :ip time-to-live :ttl}]
   (let [ttl (or time-to-live 120)]
     (byte-array-concat
       (encode-header
