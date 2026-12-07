@@ -100,7 +100,7 @@
                              service-records))))
                      queries)))))))
 
-      (go
-        (while @running ((<! answer-messages))))
+    (go
+      (while @running ((<! answer-messages))))
 
     stop))
