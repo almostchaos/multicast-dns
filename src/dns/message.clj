@@ -52,8 +52,8 @@
 ;;over IPv4 (1500 - 20 IP - 8 UDP) or 1,452 bytes over IPv6 (1500 - 40 IPv6 - 8 UDP).
 ;;Anything larger than the link MTU triggers IP fragmentation, and losing just one fragment drops the entire datagram.
 
-(defn udp-available-space [answer-size]
-  (- (- 1452 12) answer-size))
+(defn- calculate-available-space [occupied-space]
+  (- (- 1452 12) occupied-space))
 
 (defn- encode-txt-answers [{instance :instance txt :txt ttl :ttl, :or {ttl 120}}]
   (if txt
@@ -70,7 +70,7 @@
     (fn [{host :host ip :ip}]
       (encode-answer (split host dot) type:A class:IN ttl (encode-address-data ip))) hosts))
 
-(defn- coalesce-to-fit [encoded-answers max-limit]
+(defn- merge-to-fit [encoded-answers max-limit]
   (reduce
     (fn [[ar-counter coalesced-encoded-answers] encoded-answer]
       (if (> (alength encoded-answer) max-limit)
@@ -83,9 +83,9 @@
         service-name (split type dot)
         service-instance (split instance dot)
         answer (encode-answer service-name type:PTR class:IN ttl (encode-name service-instance))
-        max-limit (udp-available-space (alength answer))
+        occupied-space (calculate-available-space (alength answer))
         additional-answers (concat (encode-txt-answers record) (encode-srv-answers record) (encode-a-answers record))
-        [ar-count answers] (coalesce-to-fit additional-answers max-limit)]
+        [ar-count answers] (merge-to-fit additional-answers occupied-space)]
 
     (byte-array-concat
       (encode-header
@@ -107,10 +107,10 @@
 
 (defn srv-answer [record]
   (let [encoded-srv-answers (encode-srv-answers record)
-        [an-count answers] (coalesce-to-fit encoded-srv-answers (udp-available-space 0))
-        answers-size (alength answers)
+        [an-count answers] (merge-to-fit encoded-srv-answers (calculate-available-space 0))
         encoded-additional-answers (concat (encode-txt-answers record) (encode-a-answers record))
-        [ar-count additional-answers] (coalesce-to-fit encoded-additional-answers (udp-available-space answers-size))]
+        [ar-count additional-answers] (merge-to-fit encoded-additional-answers
+                                                    (calculate-available-space (alength answers)))]
 
     (byte-array-concat
       (encode-header
