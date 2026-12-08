@@ -55,11 +55,11 @@
 (defn udp-available-space [answer-size]
   (- (- 1452 12) answer-size))
 
-(defn- txt-answers [{instance :instance txt :txt ttl :ttl}]
+(defn- txt-answers [{instance :instance txt :txt ttl :ttl, :or {ttl 120}}]
   (if txt
     [(encode-answer (split instance dot) type:TXT class:IN ttl (encode-txt-data txt))] []))
 
-(defn- srv-answers [{instance :instance servers :servers ttl :ttl, :or {servers []}}]
+(defn- srv-answers [{instance :instance servers :servers ttl :ttl, :or {servers [] ttl 120}}]
   (map
     (fn [{host :host port :port weight :weight priority :priority, :or {weight 0 priority 0}}]
       (encode-answer (split instance dot) type:SRV class:IN ttl (encode-srv-data (split host dot) port priority weight)))
@@ -72,16 +72,15 @@
     [0 (byte-array 0)]
     additional-answers))
 
-(defn- a-answers [{hosts :hosts ttl :ttl, :or {hosts []}}]
+(defn- a-answers [{hosts :hosts ttl :ttl, :or {hosts [] ttl 120}}]
   (map
     (fn [{host :host ip :ip}]
       (encode-answer (split host dot) type:A class:IN ttl (encode-address-data ip))) hosts))
 
 (defn ptr-answer [record]
-  (let [{type :type instance :instance servers :servers hosts :hosts txt :txt time-to-live :ttl, :or {servers [] hosts []}} record
+  (let [{type :type instance :instance ttl :ttl, :or {ttl 120}} record
         service-name (split type dot)
         service-instance (split instance dot)
-        ttl (or time-to-live 120)
         answer (encode-answer service-name type:PTR class:IN ttl (encode-name service-instance))
         max-limit (udp-available-space (alength answer))
         additional-answers (concat (txt-answers record) (srv-answers record) (a-answers record))
@@ -105,14 +104,13 @@
         :ARCOUNT ar-count)
       answer answers)))
 
-(defn srv-answer [{instance :instance hostname :host ip :ip port :port txt :txt time-to-live :ttl}]
-  (let [priority 0
-        weight 0
-        service-instance (split instance dot)
-        host (split hostname dot)
-        ttl (or time-to-live 120)
-        a-answer? (and host ip)
-        txt-answer? (not (empty? txt))]
+(defn srv-answer [record]
+  (let [answer-list (srv-answers record)
+        [an-count answers] (coalesce-to-fit answer-list (udp-available-space 0))
+        answers-size (alength answers)
+        additional-answer-list (concat (txt-answers record) (a-answers record))
+        [ar-count additional-answers] (coalesce-to-fit additional-answer-list (udp-available-space answers-size))]
+
     (byte-array-concat
       (encode-header
         :ID 0
@@ -126,14 +124,9 @@
         :CD flag:disabled
         :RCODE r-code:no-error
         :QDCOUNT 0
-        :ANCOUNT 1
+        :ANCOUNT an-count
         :NSCOUNT 0
-        :ARCOUNT (count (filter identity [a-answer? txt-answer?])))
-      (encode-answer service-instance type:SRV class:IN ttl (encode-srv-data host port priority weight))
-      (when txt-answer?
-        (encode-answer service-instance type:TXT class:IN ttl (encode-txt-data txt)))
-      (when a-answer?
-        (encode-answer host type:A class:IN ttl (encode-address-data ip))))))
+        :ARCOUNT ar-count) answers additional-answers)))
 
 (defn txt-answer [{instance :instance txt :txt time-to-live :ttl}]
   (let [service-instance (split instance dot)
