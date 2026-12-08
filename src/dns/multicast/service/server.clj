@@ -42,7 +42,7 @@
 
         respond
         (fn [answer service-record]
-          ;; (async/go
+          (async/go
             (let [{service-type :type service-instance :instance} service-record
                   random-delay (long (rand 50))]
               (try
@@ -50,8 +50,9 @@
                 (debug "sending response" (or service-type "host") "->" (or service-instance "ip"))
                 (send-socket address port (answer service-record))
                 (catch Exception e
-                  (warn "cannot respond to query," (.getMessage e))))))
-          ;;)
+                  (pprint (.getStackTrace e))
+                  (warn "cannot respond to query," (.getMessage e)))))))
+
         stop
         (fn []
           (debug "stopping...")

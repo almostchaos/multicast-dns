@@ -30,7 +30,12 @@
                          (string/ends-with? name normalized-query)))
                      (map
                        (fn [record]
-                         (assoc record :type normalized-query :hosts []))))))))
+                         (let [{servers :servers :or {servers []}} record
+                               hosts (->>
+                                       servers
+                                       (map (fn [{host :host}] (lookup-ip host)))
+                                       (flatten))]
+                           (assoc record :type normalized-query :hosts hosts)))))))))
 
         register
         (fn [name info]

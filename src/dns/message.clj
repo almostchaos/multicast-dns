@@ -75,7 +75,7 @@
         a-answers
         (map
           (fn [{host :host ip :ip}]
-            (encode-answer host type:A class:IN ttl (encode-address-data ip))) hosts)
+            (encode-answer (split host dot) type:A class:IN ttl (encode-address-data ip))) hosts)
 
         additional-answers (concat txt-answer srv-answers a-answers)
 

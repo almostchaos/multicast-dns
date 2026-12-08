@@ -51,7 +51,7 @@
            (advertise "test._octoprint._tcp.local"
                       {:servers [{:host test :port 80 :weight 60}
                                  {:host alt :port 82 :weight 40}]
-                       :ttl     100})
+                       :ttl     180})
            [lookup advertise]))
 
         stop-config-server
