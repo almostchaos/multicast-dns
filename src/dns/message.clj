@@ -65,6 +65,13 @@
       (encode-answer (split instance dot) type:SRV class:IN ttl (encode-srv-data (split host dot) port priority weight)))
     servers))
 
+(defn- coalesce-to-fit [additional-answers max-limit]
+  (reduce
+    (fn [[ar-counter ars] ar]
+      (if (> (alength ar) max-limit) [ar-counter ars] [(inc ar-counter) (byte-array-concat ars ar)]))
+    [0 (byte-array 0)]
+    additional-answers))
+
 (defn- a-answers [{hosts :hosts ttl :ttl, :or {hosts []}}]
   (map
     (fn [{host :host ip :ip}]
@@ -78,13 +85,7 @@
         answer (encode-answer service-name type:PTR class:IN ttl (encode-name service-instance))
         max-limit (udp-available-space (alength answer))
         additional-answers (concat (txt-answers record) (srv-answers record) (a-answers record))
-
-        [ar-count answers]
-        (reduce
-          (fn [[ar-counter ars] ar]
-            (if (> (alength ar) max-limit) [ar-counter ars] [(inc ar-counter) (byte-array-concat ars ar)]))
-          [0 []]
-          additional-answers)]
+        [ar-count answers] (coalesce-to-fit additional-answers max-limit)]
 
     (byte-array-concat
       (encode-header
