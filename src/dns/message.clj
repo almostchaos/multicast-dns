@@ -55,27 +55,28 @@
 (defn udp-available-space [answer-size]
   (- (- 1452 12) answer-size))
 
-(defn- txt-answers [{instance :instance txt :txt ttl :ttl, :or {ttl 120}}]
+(defn- encode-txt-answers [{instance :instance txt :txt ttl :ttl, :or {ttl 120}}]
   (if txt
     [(encode-answer (split instance dot) type:TXT class:IN ttl (encode-txt-data txt))] []))
 
-(defn- srv-answers [{instance :instance servers :servers ttl :ttl, :or {servers [] ttl 120}}]
+(defn- encode-srv-answers [{instance :instance servers :servers ttl :ttl, :or {servers [] ttl 120}}]
   (map
     (fn [{host :host port :port weight :weight priority :priority, :or {weight 0 priority 0}}]
       (encode-answer (split instance dot) type:SRV class:IN ttl (encode-srv-data (split host dot) port priority weight)))
     servers))
 
-(defn- coalesce-to-fit [additional-answers max-limit]
-  (reduce
-    (fn [[ar-counter ars] ar]
-      (if (> (alength ar) max-limit) [ar-counter ars] [(inc ar-counter) (byte-array-concat ars ar)]))
-    [0 (byte-array 0)]
-    additional-answers))
-
-(defn- a-answers [{hosts :hosts ttl :ttl, :or {hosts [] ttl 120}}]
+(defn- encode-a-answers [{hosts :hosts ttl :ttl, :or {hosts [] ttl 120}}]
   (map
     (fn [{host :host ip :ip}]
       (encode-answer (split host dot) type:A class:IN ttl (encode-address-data ip))) hosts))
+
+(defn- coalesce-to-fit [encoded-answers max-limit]
+  (reduce
+    (fn [[ar-counter coalesced-encoded-answers] encoded-answer]
+      (if (> (alength encoded-answer) max-limit)
+        [ar-counter coalesced-encoded-answers]
+        [(inc ar-counter) (byte-array-concat coalesced-encoded-answers encoded-answer)]))
+    [0 (byte-array 0)] encoded-answers))
 
 (defn ptr-answer [record]
   (let [{type :type instance :instance ttl :ttl, :or {ttl 120}} record
@@ -83,7 +84,7 @@
         service-instance (split instance dot)
         answer (encode-answer service-name type:PTR class:IN ttl (encode-name service-instance))
         max-limit (udp-available-space (alength answer))
-        additional-answers (concat (txt-answers record) (srv-answers record) (a-answers record))
+        additional-answers (concat (encode-txt-answers record) (encode-srv-answers record) (encode-a-answers record))
         [ar-count answers] (coalesce-to-fit additional-answers max-limit)]
 
     (byte-array-concat
@@ -105,11 +106,11 @@
       answer answers)))
 
 (defn srv-answer [record]
-  (let [answer-list (srv-answers record)
-        [an-count answers] (coalesce-to-fit answer-list (udp-available-space 0))
+  (let [encoded-srv-answers (encode-srv-answers record)
+        [an-count answers] (coalesce-to-fit encoded-srv-answers (udp-available-space 0))
         answers-size (alength answers)
-        additional-answer-list (concat (txt-answers record) (a-answers record))
-        [ar-count additional-answers] (coalesce-to-fit additional-answer-list (udp-available-space answers-size))]
+        encoded-additional-answers (concat (encode-txt-answers record) (encode-a-answers record))
+        [ar-count additional-answers] (coalesce-to-fit encoded-additional-answers (udp-available-space answers-size))]
 
     (byte-array-concat
       (encode-header
@@ -126,7 +127,8 @@
         :QDCOUNT 0
         :ANCOUNT an-count
         :NSCOUNT 0
-        :ARCOUNT ar-count) answers additional-answers)))
+        :ARCOUNT ar-count)
+      answers additional-answers)))
 
 (defn txt-answer [{instance :instance txt :txt time-to-live :ttl}]
   (let [service-instance (split instance dot)
