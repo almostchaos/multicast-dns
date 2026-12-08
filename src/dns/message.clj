@@ -47,8 +47,13 @@
 ;;DNS / mDNS message header: Always 12 bytes total for the entire DNS/mDNS payload
 ;;(ID 2B + Flags 2B + QDCOUNT 2B + ANCOUNT 2B + NSCOUNT 2B + ARCOUNT 2B),
 ;;regardless of how many PTR records are inside.
+
+;;Standard Ethernet MTU constraint: A standard 1,500-byte Ethernet MTU leaves 1,472 bytes for a UDP payload
+;;over IPv4 (1500 - 20 IP - 8 UDP) or 1,452 bytes over IPv6 (1500 - 40 IPv6 - 8 UDP).
+;;Anything larger than the link MTU triggers IP fragmentation, and losing just one fragment drops the entire datagram.
+
 (defn udp-available-space [answer-size]
-  (- (- 512 12) answer-size))
+  (- (- 1452 12) answer-size))
 
 (defn ptr-answer [{type :type instance :instance servers :servers hosts :hosts txt :txt time-to-live :ttl, :or {servers [] hosts []}}]
   (let [service-name (split type dot)
