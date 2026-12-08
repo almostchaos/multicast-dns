@@ -45,8 +45,7 @@
       (encode-question service-path type:A class:IN))))
 
 ;;DNS / mDNS message header: Always 12 bytes total for the entire DNS/mDNS payload
-;;(ID 2B + Flags 2B + QDCOUNT 2B + ANCOUNT 2B + NSCOUNT 2B + ARCOUNT 2B),
-;;regardless of how many PTR records are inside.
+;;(ID 2B + Flags 2B + QDCOUNT 2B + ANCOUNT 2B + NSCOUNT 2B + ARCOUNT 2B)
 
 ;;Standard Ethernet MTU constraint: A standard 1,500-byte Ethernet MTU leaves 1,472 bytes for a UDP payload
 ;;over IPv4 (1500 - 20 IP - 8 UDP) or 1,452 bytes over IPv6 (1500 - 40 IPv6 - 8 UDP).
@@ -84,7 +83,9 @@
         service-instance (split instance dot)
         answer (encode-answer service-name type:PTR class:IN ttl (encode-name service-instance))
         occupied-space (calculate-available-space (alength answer))
-        additional-answers (concat (encode-txt-answers record) (encode-srv-answers record) (encode-a-answers record))
+        additional-answers (concat (encode-txt-answers record)
+                                   (encode-srv-answers record)
+                                   (encode-a-answers record))
         [ar-count answers] (merge-to-fit additional-answers occupied-space)]
 
     (byte-array-concat
@@ -108,7 +109,8 @@
 (defn srv-answer [record]
   (let [encoded-srv-answers (encode-srv-answers record)
         [an-count answers] (merge-to-fit encoded-srv-answers (calculate-available-space 0))
-        encoded-additional-answers (concat (encode-txt-answers record) (encode-a-answers record))
+        encoded-additional-answers (concat (encode-txt-answers record)
+                                           (encode-a-answers record))
         [ar-count additional-answers] (merge-to-fit encoded-additional-answers
                                                     (calculate-available-space (alength answers)))]
 
