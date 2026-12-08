@@ -1,6 +1,7 @@
 (ns dns.multicast.service.server
   (:require
     [clojure.core.async :as async :refer [<! alts!! go offer!]]
+    [clojure.pprint :refer [pprint]]
     [dns.encoding :refer :all]
     [dns.message :refer :all]
     [socket.nio.udp :refer [socket]]
@@ -41,17 +42,16 @@
 
         respond
         (fn [answer service-record]
-          (async/go
-            (let [{service-type :type service-instance :instance host :host} service-record
-                  random-delay (long (rand 50))
-                  {ip :ip} (when host (lookup-ip host))
-                  record (if ip (assoc service-record :ip ip) service-record)]
+          ;; (async/go
+            (let [{service-type :type service-instance :instance} service-record
+                  random-delay (long (rand 50))]
               (try
-                (async/<! (async/timeout random-delay))
-                (debug "sending response" (or service-type host) "->" (or service-instance ip))
-                (send-socket address port (answer record))
+                (async/<!! (async/timeout random-delay))
+                (debug "sending response" (or service-type "host") "->" (or service-instance "ip"))
+                (send-socket address port (answer service-record))
                 (catch Exception e
-                  (warn "cannot respond to query," (.getMessage e)))))))
+                  (warn "cannot respond to query," (.getMessage e))))))
+          ;;)
         stop
         (fn []
           (debug "stopping...")

@@ -44,16 +44,42 @@
         :ARCOUNT 0)
       (encode-question service-path type:A class:IN))))
 
-(defn ptr-answer [{service-path :type instance :instance host :host ip :ip port :port txt :txt time-to-live :ttl}]
-  (let [priority 0
-        weight 0
-        service-name (split service-path dot)
+;;DNS / mDNS message header: Always 12 bytes total for the entire DNS/mDNS payload
+;;(ID 2B + Flags 2B + QDCOUNT 2B + ANCOUNT 2B + NSCOUNT 2B + ARCOUNT 2B),
+;;regardless of how many PTR records are inside.
+(defn udp-available-space [answer-size]
+  (- (- 512 12) answer-size))
+
+(defn ptr-answer [{type :type instance :instance servers :servers hosts :hosts txt :txt time-to-live :ttl, :or {servers [] hosts []}}]
+  (let [service-name (split type dot)
         service-instance (split instance dot)
         ttl (or time-to-live 120)
-        srv-answer? (and host port)
-        a-answer? (and host ip)
-        txt-answer? (not (empty? txt))
-        host (if srv-answer? (split host dot))]
+        answer (encode-answer service-name type:PTR class:IN ttl (encode-name service-instance))
+        max-limit (udp-available-space (alength answer))
+
+        txt-answer
+        (if txt
+          [(encode-answer service-instance type:TXT class:IN ttl (encode-txt-data txt))] [])
+
+        srv-answers
+        (map
+          (fn [{host :host port :port weight :weight priority :priority, :or {weight 0 priority 0}}]
+            (encode-answer service-instance type:SRV class:IN ttl (encode-srv-data (split host dot) port priority weight)))
+          servers)
+
+        a-answers
+        (map
+          (fn [{host :host ip :ip}]
+            (encode-answer host type:A class:IN ttl (encode-address-data ip))) hosts)
+
+        additional-answers (concat txt-answer srv-answers a-answers)
+
+        [ar-count answers]
+        (reduce
+          (fn [[ar-counter ars] ar]
+            (if (> (alength ar) max-limit) [ar-counter ars] [(inc ar-counter) (byte-array-concat ars ar)]))
+          [0 []]
+          additional-answers)]
 
     (byte-array-concat
       (encode-header
@@ -70,14 +96,8 @@
         :QDCOUNT 0
         :ANCOUNT 1
         :NSCOUNT 0
-        :ARCOUNT (count (filter identity [srv-answer? a-answer? txt-answer?])))
-      (encode-answer service-name type:PTR class:IN ttl (encode-name service-instance))
-      (when srv-answer?
-        (encode-answer service-instance type:SRV class:IN ttl (encode-srv-data host port priority weight)))
-      (when txt-answer?
-        (encode-answer service-instance type:TXT class:IN ttl (encode-txt-data txt)))
-      (when a-answer?
-        (encode-answer host type:A class:IN ttl (encode-address-data ip))))))
+        :ARCOUNT ar-count)
+      answer answers)))
 
 (defn srv-answer [{instance :instance hostname :host ip :ip port :port txt :txt time-to-live :ttl}]
   (let [priority 0

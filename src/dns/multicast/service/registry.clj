@@ -2,7 +2,7 @@
   (:gen-class)
   (:require [clojure.string :as string]))
 
-(defn create-service-registry []
+(defn create-service-registry [lookup-ip]
   (let [services (atom [])
 
         lookup
@@ -30,7 +30,7 @@
                          (string/ends-with? name normalized-query)))
                      (map
                        (fn [record]
-                         (assoc record :type normalized-query))))))))
+                         (assoc record :type normalized-query :hosts []))))))))
 
         register
         (fn [name info]
