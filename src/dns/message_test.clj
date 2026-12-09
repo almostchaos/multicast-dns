@@ -89,7 +89,8 @@
           ip ["192" "168" "0" "244"]
           message (ptr-answer {:type service-path
                                :instance instance
-                               :servers [{:host hostname :port port :ip ip}]})
+                               :servers [{:host hostname :port port}]
+                               :hosts [{:host hostname :ip ip}]})
           decoded (encoding/decode-message message)
           header (first decoded)
           answers (rest decoded)]
@@ -112,7 +113,8 @@
           ip ["192" "168" "0" "244"]
           message (ptr-answer {:type service-path
                                :instance instance
-                               :servers [{:host hostname :port port :ip ip}]
+                               :servers [{:host hostname :port port}]
+                               :hosts [{:host hostname :ip ip}]
                                :txt txt
                                :ttl 300})
           decoded (encoding/decode-message message)
@@ -140,16 +142,19 @@
       (is (= encoding/type:PTR (:TYPE (first answers))))
       (is (= instance (:RDATA (first answers))))))
 
-  (testing "PTR answer with multiple servers includes SRV and A additional answers"
+  (testing "PTR answer with multiple servers and hosts includes SRV and A additional answers"
     (let [service-path "_octoprint._tcp.local"
           instance "test._octoprint._tcp.local"
-          servers [{:host "test.local" :port 80 :priority 10 :weight 60 :ip ["192" "168" "0" "244"]}
-                   {:host "alt-test.local" :port 82 :weight 40 :ip ["192" "168" "0" "245"]}
-                   {:host "test.local" :port 8080 :ip ["192" "168" "0" "244"]}]
+          servers [{:host "test.local" :port 80 :priority 10 :weight 60}
+                   {:host "alt-test.local" :port 82 :weight 40}
+                   {:host "test.local" :port 8080}]
+          hosts [{:host "test.local" :ip ["192" "168" "0" "244"]}
+                 {:host "alt-test.local" :ip ["192" "168" "0" "245"]}]
           txt {:version "1.0"}
           message (ptr-answer {:type service-path
                                :instance instance
                                :servers servers
+                               :hosts hosts
                                :txt txt
                                :ttl 100})
           decoded (encoding/decode-message message)
@@ -158,7 +163,7 @@
           srvs (filter #(= encoding/type:SRV (:TYPE %)) answers)
           a-records (filter #(= encoding/type:A (:TYPE %)) answers)]
       (is (= 1 (:ANCOUNT header)))
-      ;; 1 TXT + 3 SRV + 2 distinct A = 6 additional answers
+      ;; 1 TXT + 3 SRV + 2 A = 6 additional answers
       (is (= 6 (:ARCOUNT header)))
       (is (= 7 (count answers)))
       (is (= encoding/type:PTR (:TYPE (first answers))))
@@ -171,55 +176,39 @@
       (is (= 2 (count a-records)))
       (is (= [["test.local" "192.168.0.244"]
               ["alt-test.local" "192.168.0.245"]]
-             (map (juxt :NAME :RDATA) a-records)))))
+             (map (juxt :NAME :RDATA) a-records)))
+      (is (every? #(= 100 (:TTL %)) answers))))
 
-  (testing "PTR answer omits additional answers that exceed max-message-size (512 bytes)"
+  (testing "PTR answer skips oversized TXT record and still includes SRV and A answers that fit"
     (let [service-path "_http._tcp.local"
           instance "svc._http._tcp.local"
-          servers (for [i (range 15)]
-                    {:host (str "server-" i ".local")
-                     :port (+ 8000 i)
-                     :ip ["10" "0" "0" (str (inc i))]})
-          message (ptr-answer {:type service-path
-                               :instance instance
-                               :servers servers
-                               :txt {:env "prod"}})
-          decoded (encoding/decode-message message)
-          header (first decoded)
-          answers (rest decoded)]
-      (is (<= (alength message) max-message-size))
-      (is (= 1 (:ANCOUNT header)))
-      (is (< (:ARCOUNT header) (+ 1 (* 2 (count servers)))))
-      (is (pos? (:ARCOUNT header)))
-      (is (= (inc (:ARCOUNT header)) (count answers)))
-      (is (= encoding/type:PTR (:TYPE (first answers))))))
-
-  (testing "PTR answer skips oversized TXT record and still includes SRV answers that fit"
-    (let [service-path "_http._tcp.local"
-          instance "svc._http._tcp.local"
-          large-txt {:payload (apply str (repeat 480 "a"))}
+          large-txt (into {} (for [i (range 7)]
+                               [(keyword (str "k" i)) (apply str (repeat 200 "a"))]))
           message (ptr-answer {:type service-path
                                :instance instance
                                :servers [{:host "srv.local" :port 8080}]
+                               :hosts [{:host "srv.local" :ip ["10" "0" "0" "1"]}]
                                :txt large-txt})
           decoded (encoding/decode-message message)
           header (first decoded)
           answers (rest decoded)]
-      (is (<= (alength message) max-message-size))
+      (is (<= (alength message) 1452))
       (is (= 1 (:ANCOUNT header)))
-      (is (= 1 (:ARCOUNT header)))
-      (is (= 2 (count answers)))
+      (is (= 2 (:ARCOUNT header)))
+      (is (= 3 (count answers)))
       (is (= encoding/type:PTR (:TYPE (first answers))))
-      (is (= encoding/type:SRV (:TYPE (second answers)))))))
+      (is (= encoding/type:SRV (:TYPE (second answers))))
+      (is (= encoding/type:A (:TYPE (nth answers 2)))))))
 
 (deftest srv-answer-test
   (testing "SRV answer with TXT"
-    (let [service-path "_googlecast._tcp.local"
-          instance "my-instance"
+    (let [instance "my-instance._googlecast._tcp.local"
           hostname "my-host.local"
           port 8008
           txt {:id "123"}
-          message (srv-answer service-path instance {:host hostname :port port :txt txt})
+          message (srv-answer {:instance instance
+                               :servers [{:host hostname :port port}]
+                               :txt txt})
           decoded (encoding/decode-message message)
           header (first decoded)
           answers (rest decoded)]
@@ -229,14 +218,18 @@
       (is (= 1 (:ARCOUNT header)))
       (is (= 2 (count answers)))
       (is (= encoding/type:SRV (:TYPE (first answers))))
-      (is (= encoding/type:TXT (:TYPE (second answers))))))
-  
+      (is (= instance (:NAME (first answers))))
+      (is (= {:priority 0 :weight 0 :port port :host hostname} (:RDATA (first answers))))
+      (is (= 120 (:TTL (first answers))))
+      (is (= encoding/type:TXT (:TYPE (second answers))))
+      (is (= {"id" "123"} (:RDATA (second answers))))))
+
   (testing "SRV answer without TXT"
-    (let [service-path "_googlecast._tcp.local"
-          instance "my-instance"
+    (let [instance "my-instance._googlecast._tcp.local"
           hostname "my-host.local"
           port 8008
-          message (srv-answer service-path instance {:host hostname :port port})
+          message (srv-answer {:instance instance
+                               :servers [{:host hostname :port port}]})
           decoded (encoding/decode-message message)
           header (first decoded)
           answers (rest decoded)]
@@ -246,12 +239,13 @@
       (is (= encoding/type:SRV (:TYPE (first answers))))))
 
   (testing "SRV answer with IP includes A record"
-    (let [service-path "_googlecast._tcp.local"
-          instance "my-instance"
+    (let [instance "my-instance._googlecast._tcp.local"
           hostname "my-host.local"
           port 8008
           ip ["192" "168" "0" "244"]
-          message (srv-answer service-path instance {:host hostname :port port :ip ip})
+          message (srv-answer {:instance instance
+                               :servers [{:host hostname :port port}]
+                               :hosts [{:host hostname :ip ip}]})
           decoded (encoding/decode-message message)
           header (first decoded)
           answers (rest decoded)]
@@ -262,14 +256,61 @@
       (let [a-record (second answers)]
         (is (= hostname (:NAME a-record)))
         (is (= encoding/type:A (:TYPE a-record)))
-        (is (= "192.168.0.244" (:RDATA a-record)))))))
+        (is (= "192.168.0.244" (:RDATA a-record))))))
+
+  (testing "SRV answer with multiple servers, hosts, TXT, and custom TTL"
+    (let [instance "svc._http._tcp.local"
+          servers [{:host "h1.local" :port 80 :priority 5 :weight 50}
+                   {:host "h2.local" :port 8080}]
+          hosts [{:host "h1.local" :ip ["10" "0" "0" "1"]}
+                 {:host "h2.local" :ip ["10" "0" "0" "2"]}]
+          txt {:env "prod"}
+          message (srv-answer {:instance instance
+                               :servers servers
+                               :hosts hosts
+                               :txt txt
+                               :ttl 300})
+          decoded (encoding/decode-message message)
+          header (first decoded)
+          answers (rest decoded)
+          srvs (filter #(= encoding/type:SRV (:TYPE %)) answers)
+          a-records (filter #(= encoding/type:A (:TYPE %)) answers)]
+      (is (= 2 (:ANCOUNT header)))
+      (is (= 3 (:ARCOUNT header)))
+      (is (= 5 (count answers)))
+      (is (= [{:host "h1.local" :port 80 :priority 5 :weight 50}
+              {:host "h2.local" :port 8080 :priority 0 :weight 0}]
+             (map :RDATA srvs)))
+      (is (= encoding/type:TXT (:TYPE (nth answers 2))))
+      (is (= {"env" "prod"} (:RDATA (nth answers 2))))
+      (is (= [["h1.local" "10.0.0.1"]
+              ["h2.local" "10.0.0.2"]]
+             (map (juxt :NAME :RDATA) a-records)))
+      (is (every? #(= 300 (:TTL %)) answers))))
+
+  (testing "SRV answer skips oversized TXT record and keeps A record"
+    (let [instance "svc._http._tcp.local"
+          large-txt (into {} (for [i (range 7)]
+                               [(keyword (str "k" i)) (apply str (repeat 200 "a"))]))
+          message (srv-answer {:instance instance
+                               :servers [{:host "srv.local" :port 8080}]
+                               :hosts [{:host "srv.local" :ip ["10" "0" "0" "1"]}]
+                               :txt large-txt})
+          decoded (encoding/decode-message message)
+          header (first decoded)
+          answers (rest decoded)]
+      (is (<= (alength message) 1452))
+      (is (= 1 (:ANCOUNT header)))
+      (is (= 1 (:ARCOUNT header)))
+      (is (= 2 (count answers)))
+      (is (= encoding/type:SRV (:TYPE (first answers))))
+      (is (= encoding/type:A (:TYPE (second answers)))))))
 
 (deftest txt-answer-test
-  (testing "TXT answer"
-    (let [service-path "_googlecast._tcp.local"
-          instance "my-instance"
+  (testing "TXT answer with default TTL"
+    (let [instance "my-instance._googlecast._tcp.local"
           txt {:id "123"}
-          message (txt-answer service-path instance {:txt txt})
+          message (txt-answer {:instance instance :txt txt})
           decoded (encoding/decode-message message)
           header (first decoded)
           answers (rest decoded)]
@@ -278,13 +319,22 @@
       (is (= 1 (:ANCOUNT header)))
       (is (= 0 (:ARCOUNT header)))
       (is (= 1 (count answers)))
+      (is (= instance (:NAME (first answers))))
       (is (= encoding/type:TXT (:TYPE (first answers))))
+      (is (= 120 (:TTL (first answers))))
       (is (= {"id" "123"} (:RDATA (first answers))))))
-  
+
+  (testing "TXT answer with custom TTL"
+    (let [instance "my-instance._googlecast._tcp.local"
+          message (txt-answer {:instance instance :txt {:id "123"} :ttl 60})
+          decoded (encoding/decode-message message)
+          txt-record (second decoded)]
+      (is (= 60 (:TTL txt-record)))
+      (is (= {"id" "123"} (:RDATA txt-record)))))
+
   (testing "Empty TXT answer"
-    (let [service-path "_googlecast._tcp.local"
-          instance "my-instance"
-          message (txt-answer service-path instance {:txt {}})
+    (let [instance "my-instance._googlecast._tcp.local"
+          message (txt-answer {:instance instance :txt {}})
           decoded (encoding/decode-message message)
           header (first decoded)
           answers (rest decoded)]
@@ -295,10 +345,9 @@
       (is (= {} (:RDATA (first answers))))))
 
   (testing "Nil TXT answer"
-    (doseq [info [{} nil]]
-      (let [service-path "_googlecast._tcp.local"
-            instance "my-instance"
-            message (txt-answer service-path instance info)
+    (doseq [record [{:instance "my-instance._googlecast._tcp.local"}
+                    {:instance "my-instance._googlecast._tcp.local" :txt nil}]]
+      (let [message (txt-answer record)
             decoded (encoding/decode-message message)
             header (first decoded)
             answers (rest decoded)]
@@ -310,7 +359,7 @@
 
 (deftest a-answer-test
   (testing "A answer with default TTL"
-    (let [message (a-answer nil nil {:host "my-host.local" :ip ["192" "168" "0" "244"]})
+    (let [message (a-answer {:host "my-host.local" :ip ["192" "168" "0" "244"]})
           decoded (encoding/decode-message message)
           header (first decoded)
           answers (rest decoded)
@@ -326,12 +375,13 @@
       (is (= "192.168.0.244" (:RDATA a-record)))))
 
   (testing "A answer with custom TTL"
-    (let [message (a-answer nil nil {:host "my-host.local" :ip ["10" "0" "0" "1"] :ttl 60})
+    (let [message (a-answer {:host "my-host.local" :ip ["10" "0" "0" "1"] :ttl 60})
           decoded (encoding/decode-message message)
           header (first decoded)
           a-record (second decoded)]
       (is (= 0 (:ID header)))
       (is (true? (:AA header)))
+      (is (= 1 (:ANCOUNT header)))
       (is (= 0 (:ARCOUNT header)))
       (is (= "my-host.local" (:NAME a-record)))
       (is (= encoding/type:A (:TYPE a-record)))
