@@ -10,7 +10,6 @@
 
 (def port 5353)
 (def address "224.0.0.251")
-(def default-ttl 120)
 
 (defn- answer? [message]
   (:QR (first message)))
