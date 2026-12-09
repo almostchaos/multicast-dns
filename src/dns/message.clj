@@ -5,6 +5,8 @@
 
 (def dot #"\.")
 
+(def default-ttl 120)
+
 (defn ptr-query [service-path]
   (let [path (split service-path dot)]
     (byte-array-concat
@@ -54,17 +56,17 @@
 (defn- calculate-available-space [occupied-space]
   (- (- 1452 12) occupied-space))
 
-(defn- encode-txt-answers [{instance :instance txt :txt ttl :ttl, :or {ttl 120}}]
+(defn- encode-txt-answers [{instance :instance txt :txt ttl :ttl, :or {ttl default-ttl}}]
   (if txt
     [(encode-answer (split instance dot) type:TXT class:IN ttl (encode-txt-data txt))] []))
 
-(defn- encode-srv-answers [{instance :instance servers :servers ttl :ttl, :or {servers [] ttl 120}}]
+(defn- encode-srv-answers [{instance :instance servers :servers ttl :ttl, :or {servers [] ttl default-ttl}}]
   (map
     (fn [{host :host port :port weight :weight priority :priority, :or {weight 0 priority 0}}]
       (encode-answer (split instance dot) type:SRV class:IN ttl (encode-srv-data (split host dot) port priority weight)))
     servers))
 
-(defn- encode-a-answers [{hosts :hosts ttl :ttl, :or {hosts [] ttl 120}}]
+(defn- encode-a-answers [{hosts :hosts ttl :ttl, :or {hosts [] ttl default-ttl}}]
   (map
     (fn [{host :host ip :ip}]
       (encode-answer (split host dot) type:A class:IN ttl (encode-address-data ip))) hosts))
@@ -78,7 +80,7 @@
     [0 (byte-array 0)] encoded-answers))
 
 (defn ptr-answer [record]
-  (let [{type :type instance :instance ttl :ttl, :or {ttl 120}} record
+  (let [{type :type instance :instance ttl :ttl, :or {ttl default-ttl}} record
         service-name (split type dot)
         service-instance (split instance dot)
         answer (encode-answer service-name type:PTR class:IN ttl (encode-name service-instance))
@@ -132,43 +134,40 @@
         :ARCOUNT ar-count)
       answers additional-answers)))
 
-(defn txt-answer [{instance :instance txt :txt time-to-live :ttl}]
-  (let [service-instance (split instance dot)
-        ttl (or time-to-live 120)]
-    (byte-array-concat
-      (encode-header
-        :ID 0
-        :QR flag:enabled
-        :OPCODE op-code:query
-        :AA flag:enabled
-        :TC flag:disabled
-        :RD flag:disabled
-        :RA flag:disabled
-        :AD flag:disabled
-        :CD flag:disabled
-        :RCODE r-code:no-error
-        :QDCOUNT 0
-        :ANCOUNT 1
-        :NSCOUNT 0
-        :ARCOUNT 0)
-      (encode-answer service-instance type:TXT class:IN ttl (encode-txt-data txt)))))
+(defn txt-answer [{instance :instance txt :txt ttl :ttl, :or {ttl default-ttl}}]
+  (byte-array-concat
+    (encode-header
+      :ID 0
+      :QR flag:enabled
+      :OPCODE op-code:query
+      :AA flag:enabled
+      :TC flag:disabled
+      :RD flag:disabled
+      :RA flag:disabled
+      :AD flag:disabled
+      :CD flag:disabled
+      :RCODE r-code:no-error
+      :QDCOUNT 0
+      :ANCOUNT 1
+      :NSCOUNT 0
+      :ARCOUNT 0)
+    (encode-answer (split instance dot) type:TXT class:IN ttl (encode-txt-data txt))))
 
-(defn a-answer [{host :host ip :ip time-to-live :ttl}]
-  (let [ttl (or time-to-live 120)]
-    (byte-array-concat
-      (encode-header
-        :ID 0
-        :QR flag:enabled
-        :OPCODE op-code:query
-        :AA flag:enabled
-        :TC flag:disabled
-        :RD flag:disabled
-        :RA flag:disabled
-        :AD flag:disabled
-        :CD flag:disabled
-        :RCODE r-code:no-error
-        :QDCOUNT 0
-        :ANCOUNT 1
-        :NSCOUNT 0
-        :ARCOUNT 0)
-      (encode-answer (split host dot) type:A class:IN ttl (encode-address-data ip)))))
+(defn a-answer [{host :host ip :ip ttl :ttl, :or {ttl default-ttl}}]
+  (byte-array-concat
+    (encode-header
+      :ID 0
+      :QR flag:enabled
+      :OPCODE op-code:query
+      :AA flag:enabled
+      :TC flag:disabled
+      :RD flag:disabled
+      :RA flag:disabled
+      :AD flag:disabled
+      :CD flag:disabled
+      :RCODE r-code:no-error
+      :QDCOUNT 0
+      :ANCOUNT 1
+      :NSCOUNT 0
+      :ARCOUNT 0)
+    (encode-answer (split host dot) type:A class:IN ttl (encode-address-data ip))))
