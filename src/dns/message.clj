@@ -84,11 +84,12 @@
         service-name (split type dot)
         service-instance (split instance dot)
         answer (encode-answer service-name type:PTR class:IN ttl (encode-name service-instance))
-        occupied-space (calculate-available-space (alength answer))
-        additional-answers (concat (encode-txt-answers record)
-                                   (encode-srv-answers record)
-                                   (encode-a-answers record))
-        [ar-count answers] (merge-to-fit additional-answers occupied-space)]
+        [ar-count answers] (merge-to-fit
+                             (concat
+                               (encode-txt-answers record)
+                               (encode-srv-answers record)
+                               (encode-a-answers record))
+                             (calculate-available-space (alength answer)))]
 
     (byte-array-concat
       (encode-header
@@ -111,10 +112,11 @@
 (defn srv-answer [record]
   (let [encoded-srv-answers (encode-srv-answers record)
         [an-count answers] (merge-to-fit encoded-srv-answers (calculate-available-space 0))
-        encoded-additional-answers (concat (encode-txt-answers record)
-                                           (encode-a-answers record))
-        [ar-count additional-answers] (merge-to-fit encoded-additional-answers
-                                                    (calculate-available-space (alength answers)))]
+        [ar-count additional-answers] (merge-to-fit
+                                        (concat
+                                          (encode-txt-answers record)
+                                          (encode-a-answers record))
+                                        (calculate-available-space (alength answers)))]
 
     (byte-array-concat
       (encode-header
