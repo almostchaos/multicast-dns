@@ -1,11 +1,13 @@
 (ns dns.multicast.service.boot
   (:require
+    [clojure.string :as string]
     [dns.multicast.service.config-server :as config-server]
     [dns.multicast.service.registry :refer [create-ip-registry create-service-registry]]
     [dns.multicast.service.server :as server]
     [org.httpkit.server :as http]
     [taoensso.timbre :refer [debug info warn]])
-  (:gen-class))
+  (:gen-class)
+  (:import (java.net Inet4Address InetAddress NetworkInterface)))
 
 (def http-port 3000)
 
@@ -22,36 +24,40 @@
           (finally
             (shutdown-agents)))))))
 
+(defn- hostname []
+  (.getHostName (InetAddress/getLocalHost)))
+
+(defn- local-ipv4-addresses []
+  (->> (NetworkInterface/getNetworkInterfaces)
+       enumeration-seq
+       (mapcat (fn [interface] (enumeration-seq (.getInetAddresses interface))))
+       (filter (fn [addr] (instance? Inet4Address addr)))
+       (filter (fn [addr] (not (.isLoopbackAddress addr))))
+       (filter (fn [addr] (not (.isLinkLocalAddress addr))))
+       (map (fn [addr] (.getHostAddress addr)))
+       distinct
+       (map (fn [ipv4] (string/split ipv4 #"\.")))))
+
 (defn -main [& args]
-  (let [test "test.local"
-        alt "alt-test.local"
+  (let [host (hostname)
+        ips (local-ipv4-addresses)
 
         [lookup-ip advertise-ip]
         ((create-ip-registry)
          (fn [lookup advertise]
-           (advertise test ["192" "168" "0" "244"])
-           (advertise alt ["192" "168" "0" "245"])
+           ;;advertise assigned ip-s
+           (run! (partial advertise host) ips)
            [lookup advertise]))
 
         [lookup-service advertise-service]
         ((create-service-registry lookup-ip)
          (fn [lookup advertise]
-           (advertise "test._ssh._tcp.local"
-                      {:servers [{:host test :port 22}]
-                       :ttl     130})
-           (advertise "test._airplay._tcp.local"
-                      {:servers [{:host test :port 5000}]
-                       :ttl     130})
-           (advertise "test._spotify-connect._tcp.local"
-                      {:servers [{:host test :port 4070}]
-                       :txt     {:CPath "/zc" :VERSION "1.0" :Stack "SP"}})
-           (advertise "test._googlecast._tcp.local"
-                      {:servers [{:host test :port 8009 :priority 10}
-                                 {:host alt :port 8009 :priority 5}]})
-           (advertise "test._octoprint._tcp.local"
-                      {:servers [{:host test :port 80 :weight 60}
-                                 {:host alt :port 82 :weight 40}]
-                       :ttl     180})
+           ;;advertise config server endpoints
+           (advertise "Mircea's Mac Studio._http._tcp.local"
+                      {:servers [{:host host
+                                  :port http-port}]
+                       :txt     {:advertise-ip      "/ip"
+                                 :advertise-service "/service"}})
            [lookup advertise]))
 
         stop-config-server

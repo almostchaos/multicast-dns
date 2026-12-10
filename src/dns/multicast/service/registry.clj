@@ -1,6 +1,7 @@
 (ns dns.multicast.service.registry
   (:gen-class)
-  (:require [clojure.string :as string]))
+  (:require [clojure.pprint :refer [pprint]]
+            [clojure.string :as string]))
 
 (defn create-service-registry [lookup-ip]
   (let [services (atom [])
@@ -39,7 +40,7 @@
 
         register
         (fn [name info]
-          (let [instance (string/lower-case name)]
+          (let [instance name]
             (swap! services conj (assoc info :instance instance))))]
 
     (fn [control] (control lookup register))))
@@ -53,6 +54,7 @@
 
         register
         (fn [hostname ip]
+          (pprint [hostname ip])
           (let [host (string/lower-case hostname)
                 ips (get @hosts host)]
             (swap! hosts assoc host
