@@ -31,11 +31,12 @@
   (->> (NetworkInterface/getNetworkInterfaces)
        enumeration-seq
        (mapcat (fn [interface] (enumeration-seq (.getInetAddresses interface))))
-       (filter (fn [addr] (instance? Inet4Address addr)))
-       (filter (fn [addr] (not (.isLoopbackAddress addr))))
-       (filter (fn [addr] (not (.isLinkLocalAddress addr))))
+       (filter (fn [addr]
+                 (and (instance? Inet4Address addr)
+                      (not (.isLoopbackAddress addr))
+                      (not (.isLinkLocalAddress addr)))))
        (map (fn [addr] (.getHostAddress addr)))
-       distinct
+       (distinct)
        (map (fn [ipv4] (string/split ipv4 #"\.")))))
 
 (defn -main [& args]
