@@ -89,7 +89,7 @@
                                  type:SRV [srv-answer (lookup-service name)]
                                  type:TXT [txt-answer (lookup-service name)]
                                  type:A [a-answer (lookup-ip name)]
-                                 :else [nil nil])))
+                                 [nil nil])))
                         (filter (fn [[answer service-records]]
                                   (not
                                     (or (nil? answer) (empty? service-records)))))
