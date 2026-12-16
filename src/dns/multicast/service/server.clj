@@ -40,11 +40,10 @@
 
         respond
         (fn [data]
-          (when (> (alength data) 0)
-            (async/go
-              (let [random-delay (+ (long (rand 100)) 20)]
-                (async/<!! (async/timeout random-delay))
-                (send-socket address port data)))))
+          (async/go
+            (let [random-delay (+ (long (rand 100)) 20)]
+              (async/<!! (async/timeout random-delay))
+              (send-socket address port data))))
 
         stop
         (fn []
@@ -70,36 +69,37 @@
                                        (fn [answers {name :NAME rdata :RDATA ttl :TTL type :TYPE}]
                                          (let [key [name rdata type]]
                                            (assoc answers key ttl))) {} answers)
-                       include-answer? (fn [key ttl]
-                                         (let [remaining-ttl (or (get known-answers key) 0)]
-                                           (< remaining-ttl (/ ttl 2))))]
+                       answer? (fn [key ttl]
+                                 (let [remaining-ttl (or (get known-answers key) 0)
+                                       still-valid? (< remaining-ttl (/ ttl 2))]
+                                   (when (not still-valid?)
+                                     (debug "known answer" key remaining-ttl "s"))
+                                   still-valid?))]
 
                    (->> queries
                         (map (fn [{type :QTYPE name :QNAME}]
                                (cond
-                                 (= type:PTR type) [type ptr-answer (lookup-service name)]
-                                 (= type:SRV type) [type srv-answer (lookup-service name)]
-                                 (= type:TXT type) [type txt-answer (lookup-service name)]
-                                 (= type:A type) [type a-answer (lookup-ip name)]
-                                 :else [nil nil nil])))
-                        (filter (fn [[_ answer service-records]]
+                                 (= type:PTR type) [ptr-answer (lookup-service name)]
+                                 (= type:SRV type) [srv-answer (lookup-service name)]
+                                 (= type:TXT type) [txt-answer (lookup-service name)]
+                                 (= type:A type) [a-answer (lookup-ip name)]
+                                 :else [nil nil])))
+                        (filter (fn [[answer service-records]]
                                   (not
                                     (or (nil? answer) (empty? service-records)))))
-                        (mapcat (fn [[type answer service-records]]
-                                  (map (fn [service-record] [type answer service-record])
+                        (mapcat (fn [[answer service-records]]
+                                  (map (fn [service-record] [answer service-record])
                                        service-records)))
                         (run!
-                          (fn [[type answer service-record]]
-                            (let [{service-type :type service-instance :instance} service-record
-                                  ttl (or (:ttl service-record) default-ttl)]
-                              (if (include-answer? [service-type service-instance type] ttl)
-                                (try
+                          (fn [[answer service-record]]
+                            (try
+                              (let [{service-type :type service-instance :instance} service-record
+                                    data (answer answer? service-record)]
+                                (when data
                                   (debug "sending response" (or service-type "host") "->" (or service-instance "ip"))
-                                  (offer! answer-messages (partial respond (answer service-record)))
-                                  (catch Exception e
-                                    (warn "cannot respond to query," (.getMessage e))))
-
-                                (debug "known answer" service-type "->" service-instance))))))))))))
+                                  (offer! answer-messages (partial respond data))))
+                              (catch Exception e
+                                (warn "cannot respond to query," (.getMessage e)))))))))))))
 
     (go
       (while @running ((<! answer-messages))))

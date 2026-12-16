@@ -22,7 +22,7 @@
                          (let [parts (string/split name #"\.")
                                position (- (count parts) 3)
                                service-instance (string/join "." (drop position parts))]
-                           {:type normalized-query :instance service-instance})))
+                           {:type normalized-query :instance service-instance :ttl 60})))
                      (distinct))
 
                 (->> @services
