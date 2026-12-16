@@ -70,8 +70,8 @@
                                          (let [key [name rdata type]]
                                            (assoc answers key ttl))) {} answers)
                        answer? (fn [key ttl]
-                                 (let [remaining-ttl (or (get known-answers key) 0)
-                                       invalid? (< remaining-ttl (/ ttl 2))
+                                 (let [ttl-left (or (get known-answers key) 0)
+                                       invalid? (< ttl-left (/ ttl 2))
                                        [from to response-type] key
                                        type (condp = response-type
                                               type:PTR "PTR"
@@ -79,7 +79,7 @@
                                               type:TXT "TXT"
                                               type:A "A")]
                                    (when (not invalid?)
-                                     (debug (str "known " type " answer,ttl=" remaining-ttl "s") from "->" to))
+                                     (debug (str "known " type " answer,ttl=" ttl-left "s") from "->" to))
                                    invalid?))]
 
                    (->> queries
@@ -89,7 +89,7 @@
                                  type:SRV [srv-answer (lookup-service name)]
                                  type:TXT [txt-answer (lookup-service name)]
                                  type:A [a-answer (lookup-ip name)]
-                                 :else [nil (empty nil)])))
+                                 :else [nil nil])))
                         (filter (fn [[answer service-records]]
                                   (not
                                     (or (nil? answer) (empty? service-records)))))
