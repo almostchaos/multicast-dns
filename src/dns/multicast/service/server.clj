@@ -71,9 +71,10 @@
                                            (assoc answers key ttl))) {} answers)
                        answer? (fn [key ttl]
                                  (let [remaining-ttl (or (get known-answers key) 0)
-                                       invalid? (< remaining-ttl (/ ttl 2))]
+                                       invalid? (< remaining-ttl (/ ttl 2))
+                                       [from to] key]
                                    (when (not invalid?)
-                                     (debug "known answer" key remaining-ttl "s"))
+                                     (debug (str "known answer,ttl=" remaining-ttl "s") from "->" to ))
                                    invalid?))]
 
                    (->> queries
