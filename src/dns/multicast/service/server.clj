@@ -71,10 +71,10 @@
                                            (assoc answers key ttl))) {} answers)
                        answer? (fn [key ttl]
                                  (let [remaining-ttl (or (get known-answers key) 0)
-                                       still-valid? (< remaining-ttl (/ ttl 2))]
-                                   (when (not still-valid?)
+                                       invalid? (< remaining-ttl (/ ttl 2))]
+                                   (when (not invalid?)
                                      (debug "known answer" key remaining-ttl "s"))
-                                   still-valid?))]
+                                   invalid?))]
 
                    (->> queries
                         (map (fn [{type :QTYPE name :QNAME}]
