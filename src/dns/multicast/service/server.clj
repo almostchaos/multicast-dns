@@ -72,22 +72,24 @@
                        answer? (fn [key ttl]
                                  (let [remaining-ttl (or (get known-answers key) 0)
                                        invalid? (< remaining-ttl (/ ttl 2))
-                                       [from to type] key
-                                       response-type (condp = type
-                                                       type:PTR "PTR" type:SRV "SRV"
-                                                       type:TXT "TXT" type:A "A")]
+                                       [from to response-type] key
+                                       type (condp = response-type
+                                              type:PTR "PTR"
+                                              type:SRV "SRV"
+                                              type:TXT "TXT"
+                                              type:A "A")]
                                    (when (not invalid?)
-                                     (debug (str "known " response-type " answer,ttl=" remaining-ttl "s") from "->" to ))
+                                     (debug (str "known " type " answer,ttl=" remaining-ttl "s") from "->" to))
                                    invalid?))]
 
                    (->> queries
                         (map (fn [{type :QTYPE name :QNAME}]
-                               (cond
-                                 (= type:PTR type) [ptr-answer (lookup-service name)]
-                                 (= type:SRV type) [srv-answer (lookup-service name)]
-                                 (= type:TXT type) [txt-answer (lookup-service name)]
-                                 (= type:A type) [a-answer (lookup-ip name)]
-                                 :else [nil nil])))
+                               (condp = type
+                                 type:PTR [ptr-answer (lookup-service name)]
+                                 type:SRV [srv-answer (lookup-service name)]
+                                 type:TXT [txt-answer (lookup-service name)]
+                                 type:A [a-answer (lookup-ip name)]
+                                 :else [nil (empty nil)])))
                         (filter (fn [[answer service-records]]
                                   (not
                                     (or (nil? answer) (empty? service-records)))))
