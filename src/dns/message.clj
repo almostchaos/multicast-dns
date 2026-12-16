@@ -1,7 +1,8 @@
 (ns dns.message
   (:require
     [clojure.string :refer [split]]
-    [dns.encoding :refer :all]))
+    [dns.encoding :refer :all]
+    [taoensso.timbre :refer [debug]]))
 
 (def dot #"\.")
 
@@ -88,6 +89,7 @@
 (defn ptr-answer [answer? record]
   (let [{type :type instance :instance ttl :ttl, :or {ttl default-ttl}} record]
     (when (answer? [type instance type:PTR] ttl)
+      (debug "sending PTR response" type "->" instance)
       (let [service-name (split type dot)
             service-instance (split instance dot)
             answer (encode-answer service-name type:PTR class:IN ttl (encode-name service-instance))
@@ -126,6 +128,7 @@
                                         (calculate-available-space (alength answers)))]
 
     (when (> an-count 0)
+      (debug "sending SRV response" type "->" (:servers record))
       (byte-array-concat
         (encode-header
           :ID 0
@@ -146,6 +149,7 @@
 
 (defn txt-answer [answer? {instance :instance txt :txt ttl :ttl, :or {ttl default-ttl}}]
   (when (answer? [instance txt type:TXT] ttl)
+    (debug "sending TXT response" instance "->" txt)
     (byte-array-concat
       (encode-header
         :ID 0
@@ -166,6 +170,7 @@
 
 (defn a-answer [answer? {host :host ip :ip ttl :ttl, :or {ttl default-ttl}}]
   (when (answer? [host ip type:A] ttl)
+    (debug "sending A response" host "->" ip)
     (byte-array-concat
       (encode-header
         :ID 0

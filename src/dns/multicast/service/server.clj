@@ -72,9 +72,12 @@
                        answer? (fn [key ttl]
                                  (let [remaining-ttl (or (get known-answers key) 0)
                                        invalid? (< remaining-ttl (/ ttl 2))
-                                       [from to] key]
+                                       [from to type] key
+                                       response-type (condp = type
+                                                       type:PTR "PTR" type:SRV "SRV"
+                                                       type:TXT "TXT" type:A "A")]
                                    (when (not invalid?)
-                                     (debug (str "known answer,ttl=" remaining-ttl "s") from "->" to ))
+                                     (debug (str "known " response-type " answer,ttl=" remaining-ttl "s") from "->" to ))
                                    invalid?))]
 
                    (->> queries
@@ -94,11 +97,8 @@
                         (run!
                           (fn [[answer service-record]]
                             (try
-                              (let [{service-type :type service-instance :instance} service-record
-                                    data (answer answer? service-record)]
-                                (when data
-                                  (debug "sending response" (or service-type "host") "->" (or service-instance "ip"))
-                                  (offer! answer-messages (partial respond data))))
+                              (let [data (answer answer? service-record)]
+                                (when data (offer! answer-messages (partial respond data))))
                               (catch Exception e
                                 (warn "cannot respond to query," (.getMessage e)))))))))))))
 
