@@ -89,7 +89,7 @@
                                  type:SRV [srv-answer (lookup-service name)]
                                  type:TXT [txt-answer (lookup-service name)]
                                  type:A [a-answer (lookup-ip name)]
-                                 [nil nil])))
+                                 [])))
                         (filter (fn [[answer service-records]]
                                   (not
                                     (or (nil? answer) (empty? service-records)))))
@@ -98,13 +98,16 @@
                                        service-records)))
                         (run!
                           (fn [[answer service-record]]
-                            (try
-                              (let [data (answer answer? service-record)]
-                                (when data (offer! answer-messages (partial respond data))))
-                              (catch Exception e
-                                (warn "cannot respond to query," (.getMessage e)))))))))))))
+                            (offer!
+                              answer-messages
+                              (future
+                                (try
+                                  (let [data (answer answer? service-record)]
+                                    (when data (respond data)))
+                                  (catch Exception e
+                                    (warn "cannot respond to query," (.getMessage e)))))))))))))))
 
     (go
-      (while @running ((<! answer-messages))))
+      (while @running @(<! answer-messages)))
 
     stop))
