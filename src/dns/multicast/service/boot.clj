@@ -1,11 +1,12 @@
 (ns dns.multicast.service.boot
   (:require
-    [clojure.string :as string]
+    [clojure.string :refer [split]]
     [dns.multicast.service.config-server :as config-server]
     [dns.multicast.service.registry :refer [create-ip-registry create-service-registry]]
     [dns.multicast.service.server :as server]
     [org.httpkit.server :as http]
-    [taoensso.timbre :refer [debug info warn]])
+    [taoensso.timbre :refer [debug info warn]]
+    [nrepl.server :as nrepl])
   (:gen-class)
   (:import (java.net Inet4Address InetAddress NetworkInterface)))
 
@@ -29,7 +30,7 @@
 
 (defn- local-ipv4-addresses []
   (->> (NetworkInterface/getNetworkInterfaces)
-       enumeration-seq
+       (enumeration-seq)
        (mapcat (fn [interface] (enumeration-seq (.getInetAddresses interface))))
        (filter (fn [addr]
                  (and (instance? Inet4Address addr)
@@ -37,11 +38,12 @@
                       (not (.isLinkLocalAddress addr)))))
        (map (fn [addr] (.getHostAddress addr)))
        (distinct)
-       (map (fn [ipv4] (string/split ipv4 #"\.")))))
+       (map (fn [ipv4] (split ipv4 #"\.")))))
 
 (defn -main [& args]
   (let [host (hostname)
         ips (local-ipv4-addresses)
+        server-name (first (split host #"\."))
 
         [lookup-ip advertise-ip]
         ((create-ip-registry)
@@ -54,7 +56,7 @@
         ((create-service-registry lookup-ip)
          (fn [lookup advertise]
            ;;advertise config server endpoints
-           (advertise "Mircea's Mac Studio._http._tcp.local"
+           (advertise (str server-name "._http._tcp.local")
                       {:servers [{:host host
                                   :port http-port}]
                        :txt     {:advertise-ip      "/ip"
