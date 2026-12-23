@@ -18,6 +18,27 @@
         (when (every? #(and (some? %) (<= 0 % 255)) octets)
           (mapv str octets))))))
 
+(defn- normalize-server [{:keys [host port weight priority]}]
+  (when (and host port)
+    (cond-> {:host host
+             :port (long port)}
+            (some? weight) (assoc :weight (long weight))
+            (some? priority) (assoc :priority (long priority)))))
+
+(defn- extract-servers [payload]
+  (cond
+    (contains? payload :servers)
+    (let [servers (:servers payload)]
+      (when (and (sequential? servers) (seq servers))
+        (let [normalized (mapv normalize-server servers)]
+          (when (every? some? normalized)
+            normalized))))
+
+    (and (:host payload) (:port payload))
+    [(normalize-server payload)]
+
+    :else nil))
+
 (defn app [service-advertise ip-advertise]
   (routes
     (POST "/service" {:keys [body]}
@@ -29,25 +50,26 @@
           (let [payload (json/read (io/reader body) :key-fn keyword)
                 service-type (or (:type payload) (:service-type payload))
                 service-instance (or (:name payload) (:service-instance payload))
-                host (:host payload)
-                port (:port payload)
+                instance (or (:instance payload)
+                             (:service payload)
+                             (when (and service-type service-instance)
+                               (str service-instance "." service-type)))
+                servers (extract-servers payload)
                 txt (:txt payload)
                 ttl (:ttl payload)]
-            (if (and service-type service-instance host port)
-              (let [info (cond-> {:host host
-                                  :port (long port)}
+            (if (and instance servers)
+              (let [info (cond-> {:servers servers}
                                  txt (assoc :txt txt)
                                  ttl (assoc :ttl (long ttl)))]
-                (service-advertise service-type service-instance info)
+                (service-advertise instance info)
                 {:status  200
                  :headers application-json
-                 :body    (json/write-str {:status  "advertised"
-                                           :service (str service-instance "." service-type)
-                                           :host    host
-                                           :port    port})})
+                 :body    (json/write-str {:status   "advertised"
+                                           :instance instance
+                                           :servers  servers})})
               {:status  400
                :headers application-json
-               :body    (json/write-str {:error "Missing required fields: type, name, host, port"})}))
+               :body    (json/write-str {:error "Missing required fields: instance (or type and name), servers (or host and port)"})}))
           (catch Exception e
             {:status  400
              :headers application-json
