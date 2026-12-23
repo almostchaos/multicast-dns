@@ -4,7 +4,7 @@
             [clojure.string :as string]))
 
 (defn create-service-registry [lookup-ip]
-  (let [services (atom [])
+  (let [services (atom {})
 
         lookup
         (fn [query]
@@ -13,12 +13,12 @@
               (if (= normalized-query "_services._dns-sd._udp.local")
                 (->> @services
                      (filter
-                       (fn [{name :instance}]
+                       (fn [[name _]]
                          (or
                            (string/ends-with? name "_udp.local")
                            (string/ends-with? name "_tcp.local"))))
                      (map
-                       (fn [{name :instance}]
+                       (fn [[name _]]
                          (let [parts (string/split name #"\.")
                                position (- (count parts) 3)
                                service-instance (string/join "." (drop position parts))]
@@ -27,7 +27,7 @@
 
                 (->> @services
                      (filter
-                       (fn [{name :instance}]
+                       (fn [[name _]]
                          (string/ends-with? name normalized-query)))
                      (map
                        (fn [record]
@@ -40,8 +40,7 @@
 
         register
         (fn [name info]
-          (let [instance name]
-            (swap! services conj (assoc info :instance instance))))]
+          (swap! services assoc name (assoc info :instance name)))]
 
     (fn [control] (control lookup register))))
 
