@@ -5,8 +5,7 @@
     [dns.multicast.service.registry :refer [create-ip-registry create-service-registry]]
     [dns.multicast.service.server :as server]
     [org.httpkit.server :as http]
-    [taoensso.timbre :refer [debug info warn]]
-    [nrepl.server :as nrepl])
+    [taoensso.timbre :refer [debug info warn]])
   (:gen-class)
   (:import (java.net Inet4Address InetAddress NetworkInterface)))
 
