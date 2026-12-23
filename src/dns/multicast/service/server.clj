@@ -26,6 +26,7 @@
   (let [running (atom true)
         query-messages (async/chan (async/sliding-buffer 64))
         answer-messages (async/chan (async/sliding-buffer 64))
+        reply-messages (async/chan (async/sliding-buffer 64))
 
         receive
         (fn [_ _ packet]
@@ -34,6 +35,7 @@
               (when (query? message) (offer! query-messages message)))
             (catch Exception e
               (warn "cannot process incoming packet," (.getMessage e)))))
+
 
         [send-socket close-socket]
         (socket bind-address port receive (fn [& args] args) :multicast address)
@@ -53,8 +55,9 @@
           (async/close! query-messages)
           (debug "stopped listening"))]
 
+    (info "listening...")
+
     (go
-      (info "listening...")
       (while @running
         (->> query-messages
              (channel->sequence (async/timeout 1500))
@@ -72,14 +75,14 @@
                        answer? (fn [key ttl]
                                  (let [ttl-left (or (get known-answers key) 0)
                                        invalid? (< ttl-left (/ ttl 2))
-                                       [from to response-type] key
-                                       type (condp = response-type
-                                              type:PTR "PTR"
-                                              type:SRV "SRV"
-                                              type:TXT "TXT"
-                                              type:A "A")]
+                                       [from to response-type] key]
                                    (when (not invalid?)
-                                     (debug (str "known " type " answer,ttl=" ttl-left "s") from "->" to))
+                                     (let [type (condp = response-type
+                                                  type:PTR "PTR"
+                                                  type:SRV "SRV"
+                                                  type:TXT "TXT"
+                                                  type:A "A")]
+                                       (debug (str "known " type " answer,ttl=" ttl-left "s") from "->" to)))
                                    invalid?))]
 
                    (->> queries
@@ -99,7 +102,7 @@
                         (run!
                           (fn [[answer service-record]]
                             (offer!
-                              answer-messages
+                              reply-messages
                               (future
                                 (try
                                   (let [data (answer answer? service-record)]
@@ -108,6 +111,6 @@
                                     (warn "cannot respond to query," (.getMessage e)))))))))))))))
 
     (go
-      (while @running @(<! answer-messages)))
+      (while @running @(<! reply-messages)))
 
     stop))
