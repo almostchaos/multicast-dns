@@ -2,7 +2,6 @@
   (:require
     [clojure.core.async :as async :refer [alts!! go offer!]]
     [clojure.core.cache.wrapped :as cache]
-    [clojure.pprint :refer [pprint]]
     [dns.encoding :refer :all]
     [dns.message :refer :all]
     [socket.nio.udp :refer [socket]]
@@ -17,6 +16,13 @@
 
 (defn- query? [message]
   (not (answer? message)))
+
+(defn- type->str [type]
+  (condp = type
+    type:PTR "PTR"
+    type:SRV "SRV"
+    type:TXT "TXT"
+    type:A "A"))
 
 (defn- channel->sequence [exit channel]
   (lazy-seq
@@ -72,16 +78,20 @@
                                            (assoc answers key ttl))) {} answers)
                        answer? (fn [key ttl]
                                  (let [ttl-left (or (get known-answers key) 0)
-                                       invalid? (< ttl-left (/ ttl 2))
-                                       [from to response-type] key]
-                                   (when (not invalid?)
-                                     (let [type (condp = response-type
-                                                  type:PTR "PTR"
-                                                  type:SRV "SRV"
-                                                  type:TXT "TXT"
-                                                  type:A "A")]
-                                       (debug (str "known " type " answer,ttl=" ttl-left "s") from "->" to)))
-                                   invalid?))]
+                                       known? (> ttl-left (/ ttl 2))
+                                       ttl-duplicate (cache/lookup other-answers key 0)
+                                       duplicate? (>= ttl-duplicate ttl)]
+
+                                       (when known?
+                                         (let [[from to response-type] key]
+                                           (debug
+                                             (str "known " (type->str response-type) " answer,ttl=" ttl-left "s") from "->" to)))
+                                       (when duplicate?
+                                         (let [[from to response-type] key]
+                                           (debug
+                                             (str "duplicate " (type->str response-type) " answer,ttl=" ttl-left "s") from "->" to)))
+
+                                       (not (or known? duplicate?))))]
 
                    (->> queries
                         (map (fn [{type :QTYPE name :QNAME}]
@@ -110,20 +120,20 @@
                                   (catch Exception e
                                     (warn "cannot respond to query," (.getMessage e)))))))))))))))
 
-      (go
-        (while @running
-          ;(pprint other-answers)
-          (->> answer-messages
-               (channel->sequence (async/timeout 1500))
-               (distinct)
-               (run!
-                 (fn [[header & sections]]
-                   (let [answer-count (:ANCOUNT header)
-                         additional-answer-count (:ARCOUNT header)
-                         answers (take (+ answer-count additional-answer-count) sections)]
-                     (run!
-                       (fn [{name :NAME rdata :RDATA type :TYPE ttl :TTL}]
-                         (cache/miss other-answers [name rdata type] ttl))
-                       answers)))))))
+    (go
+      (while @running
+        ;(pprint other-answers)
+        (->> answer-messages
+             (channel->sequence (async/timeout 1500))
+             (distinct)
+             (run!
+               (fn [[header & sections]]
+                 (let [answer-count (:ANCOUNT header)
+                       additional-answer-count (:ARCOUNT header)
+                       answers (take (+ answer-count additional-answer-count) sections)]
+                   (run!
+                     (fn [{name :NAME rdata :RDATA type :TYPE ttl :TTL}]
+                       (cache/miss other-answers [name rdata type] ttl))
+                     answers)))))))
 
-      stop))
+    stop))
