@@ -12,10 +12,9 @@
 (def address "224.0.0.251")
 (def min-delay 20)
 (def max-delay 120)
-(def delta-delay (- max-delay min-delay))
 
-(defn- rand-delay []
-  (+ (rand-int delta-delay) min-delay))
+(defn- rand [min max]
+  (+ (rand-int (- max min)) min))
 
 (defn- answer? [message]
   (:QR (first message)))
@@ -117,7 +116,7 @@
                           (fn [[answer service-record]]
                             (go
                               (try
-                                (async/<!! (async/timeout (rand-delay)))
+                                (async/<!! (async/timeout (rand min-delay max-delay)))
                                 (let [data (answer answer? service-record)]
                                   (when data (send-socket address port data)))
                                 (catch Exception e
