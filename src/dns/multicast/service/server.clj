@@ -1,6 +1,7 @@
 (ns dns.multicast.service.server
   (:require
     [clojure.core.async :as async :refer [<! alts!! go offer!]]
+    [clojure.pprint :refer [pprint]]
     [dns.encoding :refer :all]
     [dns.message :refer :all]
     [socket.nio.udp :refer [socket]]
@@ -32,7 +33,9 @@
         (fn [_ _ packet]
           (try
             (let [message (decode-message packet)]
-              (when (query? message) (offer! query-messages message)))
+              (if (query? message)
+                (offer! query-messages message)
+                (offer! answer-messages message)))
             (catch Exception e
               (warn "cannot process incoming packet," (.getMessage e)))))
 
@@ -42,7 +45,7 @@
 
         respond
         (fn [data]
-          (async/go
+          (go
             (let [random-delay (+ (long (rand 100)) 20)]
               (async/<!! (async/timeout random-delay))
               (send-socket address port data))))
@@ -109,6 +112,25 @@
                                     (when data (respond data)))
                                   (catch Exception e
                                     (warn "cannot respond to query," (.getMessage e)))))))))))))))
+
+    (go
+      (while @running
+        (->> query-messages
+             (channel->sequence (async/timeout 1500))
+             (distinct)
+             (run!
+               (fn [[header & sections]]
+                 (let [answer-count (:ANCOUNT header)
+                       additional-answer-count (:ARCOUNT header)
+                       answers (take (+ answer-count additional-answer-count) sections)]
+                   (run!
+                     (fn [answer]
+                       (when (= 33 (get answer :TYPE))
+
+
+
+                         (pprint answer)))
+                     answers)))))))
 
     (go
       (while @running @(<! reply-messages)))
