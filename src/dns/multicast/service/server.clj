@@ -1,6 +1,7 @@
 (ns dns.multicast.service.server
   (:require
     [clojure.core.async :as async :refer [<! alts!! go offer!]]
+    [clojure.core.cache.wrapped :as cache]
     [clojure.pprint :refer [pprint]]
     [dns.encoding :refer :all]
     [dns.message :refer :all]
@@ -28,6 +29,7 @@
         query-messages (async/chan (async/sliding-buffer 64))
         answer-messages (async/chan (async/sliding-buffer 64))
         reply-messages (async/chan (async/sliding-buffer 64))
+        other-answers (cache/ttl-cache-factory {} :ttl 1000)
 
         receive
         (fn [_ _ packet]
@@ -115,7 +117,8 @@
 
     (go
       (while @running
-        (->> query-messages
+        (pprint other-answers)
+        (->> answer-messages
              (channel->sequence (async/timeout 1500))
              (distinct)
              (run!
@@ -124,12 +127,8 @@
                        additional-answer-count (:ARCOUNT header)
                        answers (take (+ answer-count additional-answer-count) sections)]
                    (run!
-                     (fn [answer]
-                       (when (= 33 (get answer :TYPE))
-
-
-
-                         (pprint answer)))
+                     (fn [{name :NAME rdata :RDATA type :TYPE ttl :TTL}]
+                       (cache/miss other-answers [name rdata type] ttl))
                      answers)))))))
 
     (go
