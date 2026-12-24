@@ -34,7 +34,6 @@
   (let [running (atom true)
         query-messages (async/chan (async/sliding-buffer 64))
         answer-messages (async/chan (async/sliding-buffer 64))
-        reply-messages (async/chan (async/sliding-buffer 64))
         other-answers (cache/ttl-cache-factory {} :ttl 1000)
 
         receive
@@ -82,16 +81,16 @@
                                        ttl-duplicate (cache/lookup other-answers key 0)
                                        duplicate? (>= ttl-duplicate ttl)]
 
-                                       (when known?
-                                         (let [[from to response-type] key]
-                                           (debug
-                                             (str "known " (type->str response-type) " answer,ttl=" ttl-left "s") from "->" to)))
-                                       (when duplicate?
-                                         (let [[from to response-type] key]
-                                           (debug
-                                             (str "duplicate " (type->str response-type) " answer,ttl=" ttl-left "s") from "->" to)))
+                                   (when duplicate?
+                                     (let [[from to response-type] key]
+                                       (debug
+                                         (str "duplicate " (type->str response-type) " answer,ttl=" ttl-duplicate "s") from "->" to)))
+                                   (when known?
+                                     (let [[from to response-type] key]
+                                       (debug
+                                         (str "known " (type->str response-type) " answer,ttl=" ttl-left "s") from "->" to)))
 
-                                       (not (or known? duplicate?))))]
+                                   (not (or known? duplicate?))))]
 
                    (->> queries
                         (map (fn [{type :QTYPE name :QNAME}]
@@ -110,19 +109,16 @@
                                        service-records)))
                         (run!
                           (fn [[answer service-record]]
-                            (offer!
-                              reply-messages
-                              (go
-                                (try
-                                  (async/<!! (async/timeout (+ (rand-int 100) 20)))
-                                  (let [data (answer answer? service-record)]
-                                    (when data (send-socket address port data)))
-                                  (catch Exception e
-                                    (warn "cannot respond to query," (.getMessage e)))))))))))))))
+                            (go
+                              (try
+                                (async/<!! (async/timeout (+ (rand-int 100) 20)))
+                                (let [data (answer answer? service-record)]
+                                  (when data (send-socket address port data)))
+                                (catch Exception e
+                                  (warn "cannot respond to query," (.getMessage e))))))))))))))
 
     (go
       (while @running
-        ;(pprint other-answers)
         (->> answer-messages
              (channel->sequence (async/timeout 1500))
              (distinct)
