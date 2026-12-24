@@ -30,7 +30,7 @@
                        (fn [[name _]]
                          (string/ends-with? name normalized-query)))
                      (map
-                       (fn [record]
+                       (fn [[_ record]]
                          (let [{servers :servers :or {servers []}} record
                                hosts (->>
                                        servers
