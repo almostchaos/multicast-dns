@@ -1,6 +1,6 @@
 (ns dns.multicast.service.server
   (:require
-    [clojure.core.async :as async :refer [<! alts!! go offer!]]
+    [clojure.core.async :as async :refer [alts!! go offer!]]
     [clojure.core.cache.wrapped :as cache]
     [clojure.pprint :refer [pprint]]
     [dns.encoding :refer :all]
@@ -44,13 +44,6 @@
 
         [send-socket close-socket]
         (socket bind-address port receive (fn [& args] args) :multicast address)
-
-        respond
-        (fn [data]
-          (go
-            (let [random-delay (+ (long (rand 100)) 20)]
-              (async/<!! (async/timeout random-delay))
-              (send-socket address port data))))
 
         stop
         (fn []
@@ -103,35 +96,34 @@
                                     (or (nil? answer) (empty? service-records)))))
                         (mapcat (fn [[answer service-records]]
                                   (map (fn [service-record] [answer service-record])
+
                                        service-records)))
                         (run!
                           (fn [[answer service-record]]
                             (offer!
                               reply-messages
-                              (future
+                              (go
                                 (try
+                                  (async/<!! (async/timeout (+ (rand-int 100) 20)))
                                   (let [data (answer answer? service-record)]
-                                    (when data (respond data)))
+                                    (when data (send-socket address port data)))
                                   (catch Exception e
                                     (warn "cannot respond to query," (.getMessage e)))))))))))))))
 
-    (go
-      (while @running
-        (pprint other-answers)
-        (->> answer-messages
-             (channel->sequence (async/timeout 1500))
-             (distinct)
-             (run!
-               (fn [[header & sections]]
-                 (let [answer-count (:ANCOUNT header)
-                       additional-answer-count (:ARCOUNT header)
-                       answers (take (+ answer-count additional-answer-count) sections)]
-                   (run!
-                     (fn [{name :NAME rdata :RDATA type :TYPE ttl :TTL}]
-                       (cache/miss other-answers [name rdata type] ttl))
-                     answers)))))))
+      (go
+        (while @running
+          ;(pprint other-answers)
+          (->> answer-messages
+               (channel->sequence (async/timeout 1500))
+               (distinct)
+               (run!
+                 (fn [[header & sections]]
+                   (let [answer-count (:ANCOUNT header)
+                         additional-answer-count (:ARCOUNT header)
+                         answers (take (+ answer-count additional-answer-count) sections)]
+                     (run!
+                       (fn [{name :NAME rdata :RDATA type :TYPE ttl :TTL}]
+                         (cache/miss other-answers [name rdata type] ttl))
+                       answers)))))))
 
-    (go
-      (while @running @(<! reply-messages)))
-
-    stop))
+      stop))
