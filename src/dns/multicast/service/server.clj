@@ -13,7 +13,7 @@
 (def min-delay 20)
 (def max-delay 120)
 
-(defn- rand [min max]
+(defn- random-int [min max]
   (+ (rand-int (- max min)) min))
 
 (defn- answer? [message]
@@ -116,7 +116,7 @@
                           (fn [[answer service-record]]
                             (go
                               (try
-                                (async/<!! (async/timeout (rand min-delay max-delay)))
+                                (async/<!! (async/timeout (random-int min-delay max-delay)))
                                 (let [data (answer answer? service-record)]
                                   (when data (send-socket address port data)))
                                 (catch Exception e
