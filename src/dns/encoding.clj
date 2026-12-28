@@ -71,7 +71,8 @@
 (def type:SRV 33)
 (def type:NSEC 47)
 (def type:ANY 255)
-(def class:IN 1)
+(def class:IN 0x0001)
+(def class:IN+CACHE-FLUSH 0x8001)
 
 (defn encode-header [& parameters]
   (let [header (apply hash-map parameters)

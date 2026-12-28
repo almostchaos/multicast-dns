@@ -59,7 +59,7 @@
 
 (defn- encode-txt-answers [answer? {instance :instance txt :txt ttl :ttl, :or {ttl default-ttl}}]
   (if (and txt (answer? [instance txt type:TXT] ttl))
-    [(encode-answer (split instance dot) type:TXT class:IN ttl (encode-txt-data txt))] []))
+    [(encode-answer (split instance dot) type:TXT class:IN+CACHE-FLUSH ttl (encode-txt-data txt))] []))
 
 (defn- encode-srv-answers [answer? {instance :instance servers :servers ttl :ttl, :or {servers [] ttl default-ttl}}]
   (->> servers
@@ -67,7 +67,7 @@
          (fn [{host :host}] (answer? [instance host type:SRV] ttl)))
        (map
          (fn [{host :host port :port weight :weight priority :priority, :or {weight 0 priority 0}}]
-           (encode-answer (split instance dot) type:SRV class:IN ttl
+           (encode-answer (split instance dot) type:SRV class:IN+CACHE-FLUSH ttl
                           (encode-srv-data (split host dot) port priority weight))))))
 
 (defn- encode-a-answers [answer? {hosts :hosts ttl :ttl, :or {hosts [] ttl default-ttl}}]
@@ -166,7 +166,7 @@
         :ANCOUNT 1
         :NSCOUNT 0
         :ARCOUNT 0)
-      (encode-answer (split instance dot) type:TXT class:IN ttl (encode-txt-data txt)))))
+      (encode-answer (split instance dot) type:TXT class:IN+CACHE-FLUSH ttl (encode-txt-data txt)))))
 
 (defn a-answer [answer? {host :host ip :ip ttl :ttl, :or {ttl default-ttl}}]
   (when (answer? [host ip type:A] ttl)
