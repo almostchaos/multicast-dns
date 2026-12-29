@@ -83,6 +83,7 @@
            (answer? [host ip type:A] ttl)))
        (map
          (fn [{host :host ip :ip}]
+           (debug "appending A response" host "->" ip)
            (encode-answer (split host dot) type:A class:IN+CACHE-FLUSH ttl (encode-address-data ip))))))
 
 (defn- merge-to-fit [encoded-answers max-limit]
