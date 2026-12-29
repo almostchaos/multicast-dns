@@ -59,7 +59,10 @@
 
 (defn- encode-txt-answers [answer? {instance :instance txt :txt ttl :ttl, :or {ttl default-ttl}}]
   (if (and txt (answer? [instance txt type:TXT] ttl))
-    [(encode-answer (split instance dot) type:TXT class:IN+CACHE-FLUSH ttl (encode-txt-data txt))] []))
+    (do
+      (debug "appending TXT response" instance "->" txt)
+      [(encode-answer (split instance dot) type:TXT class:IN+CACHE-FLUSH ttl (encode-txt-data txt))])
+    []))
 
 (defn- encode-srv-answers [answer? {instance :instance servers :servers ttl :ttl, :or {servers [] ttl default-ttl}}]
   (->> servers
@@ -67,6 +70,7 @@
          (fn [{host :host}] (answer? [instance host type:SRV] ttl)))
        (map
          (fn [{host :host port :port weight :weight priority :priority, :or {weight 0 priority 0}}]
+           (debug "appending SRV response" instance "->" {:host host :port port :weight weight :priority priority})
            (encode-answer (split instance dot) type:SRV class:IN+CACHE-FLUSH ttl
                           (encode-srv-data (split host dot) port priority weight))))))
 
@@ -76,7 +80,7 @@
          (fn [{host :host ip :ip}] (answer? [host ip type:A] ttl)))
        (map
          (fn [{host :host ip :ip}]
-           (encode-answer (split host dot) type:A class:IN ttl (encode-address-data ip))))))
+           (encode-answer (split host dot) type:A class:IN+CACHE-FLUSH ttl (encode-address-data ip))))))
 
 (defn- merge-to-fit [encoded-answers max-limit]
   (reduce
@@ -187,4 +191,4 @@
         :ANCOUNT 1
         :NSCOUNT 0
         :ARCOUNT 0)
-      (encode-answer (split host dot) type:A class:IN ttl (encode-address-data ip)))))
+      (encode-answer (split host dot) type:A class:IN+CACHE-FLUSH ttl (encode-address-data ip)))))
