@@ -16,7 +16,7 @@
     (when (= 4 (count parts))
       (let [octets (mapv parse-long parts)]
         (when (every? #(and (some? %) (<= 0 % 255)) octets)
-          (mapv str octets))))))
+          octets)))))
 
 (defn- normalize-server [{:keys [host port weight priority]}]
   (when (and host port)

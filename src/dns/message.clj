@@ -67,7 +67,8 @@
 (defn- encode-srv-answers [answer? {instance :instance servers :servers ttl :ttl, :or {servers [] ttl default-ttl}}]
   (->> servers
        (filter
-         (fn [server] (answer? [instance server type:SRV] ttl)))
+         (fn [{host :host port :port weight :weight priority :priority, :or {weight 0 priority 0}}]
+           (answer? [instance {:host host :port port :weight weight :priority priority} type:SRV] ttl)))
        (map
          (fn [server]
            (let [{host :host port :port weight :weight priority :priority, :or {weight 0 priority 0}} server]
