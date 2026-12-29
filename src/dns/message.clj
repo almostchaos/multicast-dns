@@ -133,7 +133,7 @@
                                         (calculate-available-space (alength answers)))]
 
     (when (> an-count 0)
-      (debug "sending SRV response" type "->" (:servers record))
+      (debug "sending SRV responses ->")
       (byte-array-concat
         (encode-header
           :ID 0
