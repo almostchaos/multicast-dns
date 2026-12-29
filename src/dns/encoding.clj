@@ -210,7 +210,7 @@
      path)))
 
 (defn- decode-address-data [start message]
-  (string/join "." (map byte->long (take 4 (drop start message)))))
+  (map byte->long (take 4 (drop start message))))
 
 (defn- decode-srv-data [start message]
   (let [data (drop start message)
@@ -222,9 +222,8 @@
 
 (defn- kv->tuple [kv]
   (let [tuple (string/split kv #"={1}")]
-    [(first tuple) (if (< (count tuple) 2)
-                     ""
-                     (last tuple))]))
+    [(keyword (first tuple))
+     (if (< (count tuple) 2) "" (last tuple))]))
 
 (defn- decode-txt-data [start length message]
   (if (zero? length)

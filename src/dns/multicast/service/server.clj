@@ -27,7 +27,8 @@
     type:PTR "PTR"
     type:SRV "SRV"
     type:TXT "TXT"
-    type:A "A"))
+    type:A "A"
+    "UNKNOWN"))
 
 (defn- channel->sequence [exit channel]
   (lazy-seq

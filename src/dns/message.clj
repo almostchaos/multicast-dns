@@ -67,12 +67,13 @@
 (defn- encode-srv-answers [answer? {instance :instance servers :servers ttl :ttl, :or {servers [] ttl default-ttl}}]
   (->> servers
        (filter
-         (fn [{host :host}] (answer? [instance host type:SRV] ttl)))
+         (fn [server] (answer? [instance server type:SRV] ttl)))
        (map
-         (fn [{host :host port :port weight :weight priority :priority, :or {weight 0 priority 0}}]
-           (debug "appending SRV response" instance "->" {:host host :port port :weight weight :priority priority})
-           (encode-answer (split instance dot) type:SRV class:IN+CACHE-FLUSH ttl
-                          (encode-srv-data (split host dot) port priority weight))))))
+         (fn [server]
+           (let [{host :host port :port weight :weight priority :priority, :or {weight 0 priority 0}} server]
+             (debug "appending SRV response" instance "->" server)
+             (encode-answer (split instance dot) type:SRV class:IN+CACHE-FLUSH ttl
+                            (encode-srv-data (split host dot) port priority weight)))))))
 
 (defn- encode-a-answers [answer? {hosts :hosts ttl :ttl, :or {hosts [] ttl default-ttl}}]
   (->> hosts
