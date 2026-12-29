@@ -37,7 +37,7 @@
                       (not (.isLinkLocalAddress addr)))))
        (map (fn [addr] (.getHostAddress addr)))
        (distinct)
-       (map (fn [ipv4] (split ipv4 #"\.")))))
+       (map (fn [ipv4] (map parse-long (split ipv4 #"\."))))))
 
 (defn -main [& args]
   (let [host (hostname)

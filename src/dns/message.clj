@@ -78,7 +78,8 @@
 (defn- encode-a-answers [answer? {hosts :hosts ttl :ttl, :or {hosts [] ttl default-ttl}}]
   (->> hosts
        (filter
-         (fn [{host :host ip :ip}] (answer? [host ip type:A] ttl)))
+         (fn [{host :host ip :ip}]
+           (answer? [host ip type:A] ttl)))
        (map
          (fn [{host :host ip :ip}]
            (encode-answer (split host dot) type:A class:IN+CACHE-FLUSH ttl (encode-address-data ip))))))

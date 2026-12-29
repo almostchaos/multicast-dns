@@ -122,7 +122,7 @@
     [0]))
 
 (defn encode-address-data [ip]
-  (byte-array (->> ip (map parse-long) (map long->byte))))
+  (byte-array (->> ip (map long->byte))))
 
 (defn encode-srv-data [host port priority weight]
   (let [[priority-ms priority-ls] (drop 6 (long->byte-array priority))
