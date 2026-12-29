@@ -89,9 +89,9 @@
             (is (= 200 (:status resp)))
             (is (= {:status "advertised"
                     :host   "test.local"
-                    :ip     ["192" "168" "0" "244"]}
+                    :ip     [192 168 0 244]}
                    (parse-body resp)))
-            (is (= [{:host "test.local" :ip ["192" "168" "0" "244"]}] (vec (lookup-ip "test.local"))))
+            (is (= [{:host "test.local" :ip [192 168 0 244]}] (vec (lookup-ip "test.local"))))
             (is (= [192 168 0 244]
                    (map #(bit-and 0xff %) (encoding/encode-address-data (:ip (first (lookup-ip "test.local"))))))))))))
 
@@ -101,9 +101,9 @@
         (fn [lookup-ip advertise-ip]
           (let [handler (app (fn [_ _]) advertise-ip)]
             (is (= 200 (:status (handler (json-request "/ip" {:host "a.local" :ip ["10" "0" "0" "1"]})))))
-            (is (= [{:host "a.local" :ip ["10" "0" "0" "1"]}] (vec (lookup-ip "a.local"))))
+            (is (= [{:host "a.local" :ip [10 0 0 1]}] (vec (lookup-ip "a.local"))))
             (is (= 200 (:status (handler (json-request "/ip" {:hostname "b.local" :ip [10 0 0 2]})))))
-            (is (= [{:host "b.local" :ip ["10" "0" "0" "2"]}] (vec (lookup-ip "b.local")))))))))
+            (is (= [{:host "b.local" :ip [10 0 0 2]}] (vec (lookup-ip "b.local")))))))))
 
   (testing "rejects invalid IPv4 addresses and missing fields with 400"
     (let [handler (app (fn [_ _]) (fn [_ _]))]

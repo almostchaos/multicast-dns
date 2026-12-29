@@ -28,7 +28,7 @@
 
 (deftest address-encoding-test
   (testing "encode-address-data"
-    (is (= [192 168 1 1] (map #(bit-and 0xff %) (encode-address-data ["192" "168" "1" "1"]))))))
+    (is (= [192 168 1 1] (map #(bit-and 0xff %) (encode-address-data [192 168 1 1]))))))
 
 (deftest txt-encoding-test
   (testing "encode-txt-data"
@@ -50,7 +50,7 @@
       ;; "city=München" is 12 chars / 13 UTF-8 bytes; "note=🎵" is 6 chars / 9 UTF-8 bytes
       (is (= 13 (bit-and 0xff (nth encoded 0))))
       (is (= 9 (bit-and 0xff (nth encoded 14))))
-      (is (= {"city" "München" "note" "🎵"} (:RDATA (second decoded)))))))
+      (is (= {:city "München" :note "🎵"} (:RDATA (second decoded)))))))
 
 (deftest srv-encoding-test
   (testing "encode-srv-data"
@@ -121,7 +121,7 @@
                                 :NSCOUNT 0
                                 :ARCOUNT 0)
           question (encode-question ["test" "local"] type:A class:IN)
-          answer (encode-answer ["test" "local"] type:A class:IN 3600 (encode-address-data ["127" "0" "0" "1"]))
+          answer (encode-answer ["test" "local"] type:A class:IN 3600 (encode-address-data [127 0 0 1]))
           message (byte-array-concat header question answer)
           decoded (decode-message message)
           decoded-header (first decoded)
@@ -136,7 +136,7 @@
       
       (is (= "test.local" (:NAME decoded-answer)))
       (is (= type:A (:TYPE decoded-answer)))
-      (is (= "127.0.0.1" (:RDATA decoded-answer))))))
+      (is (= [127 0 0 1] (:RDATA decoded-answer))))))
 
 (deftest compression-test
   (testing "Name compression"

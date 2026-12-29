@@ -45,7 +45,7 @@
                     :hosts []}
                    (first results))))))))
 
-  (testing "lookup by service type suffix sets :type to normalized query"
+  (testing "lookup by service type suffix sets :type to query and matches on label boundaries"
     (let [registry (create-service-registry no-ip-lookup)
           service-name "my-service._http._tcp.local"
           info {:servers [{:host "web.local" :port 8080}]}]
@@ -54,20 +54,21 @@
           (register service-name info)
           (is (= [{:type "_http._tcp.local" :instance service-name :servers [{:host "web.local" :port 8080}] :hosts []}]
                  (lookup "_http._tcp.local")))
-          (is (= [{:type ".local" :instance service-name :servers [{:host "web.local" :port 8080}] :hosts []}]
-                 (lookup ".local")))
+          (is (= [{:type "_tcp.local" :instance service-name :servers [{:host "web.local" :port 8080}] :hosts []}]
+                 (lookup "_tcp.local")))
           (is (= [{:type "local" :instance service-name :servers [{:host "web.local" :port 8080}] :hosts []}]
                  (lookup "local")))
-          (is (= [{:type "" :instance service-name :servers [{:host "web.local" :port 8080}] :hosts []}]
-                 (lookup "")))))))
+          (is (empty? (lookup ".local")))
+          (is (empty? (lookup "tcp.local")))
+          (is (empty? (lookup "")))))))
 
-  (testing "lookup and registration are case-insensitive"
+  (testing "lookup and registration are case-insensitive while preserving registered :instance"
     (let [registry (create-service-registry no-ip-lookup)]
       (registry
         (fn [lookup register]
           (register "My-Service._HTTP._TCP.LOCAL" {:servers [{:host "web.local" :port 8080}]})
-          (is (= [{:type "_http._tcp.local"
-                   :instance "my-service._http._tcp.local"
+          (is (= [{:type "_Http._Tcp.Local"
+                   :instance "My-Service._HTTP._TCP.LOCAL"
                    :servers [{:host "web.local" :port 8080}]
                    :hosts []}]
                  (lookup "_Http._Tcp.Local")))))))
@@ -132,12 +133,12 @@
           (register "ignored.custom.local" {:servers [{:host "d.local" :port 9000}]})
 
           (let [results (lookup "_services._dns-sd._udp.local")]
-            (is (= [{:type "_services._dns-sd._udp.local" :instance "_http._tcp.local"}
-                    {:type "_services._dns-sd._udp.local" :instance "_hap._udp.local"}]
+            (is (= [{:type "_services._dns-sd._udp.local" :instance "_http._tcp.local" :ttl 60}
+                    {:type "_services._dns-sd._udp.local" :instance "_hap._udp.local" :ttl 60}]
                    results)))
 
-          (is (= [{:type "_services._dns-sd._udp.local" :instance "_http._tcp.local"}
-                  {:type "_services._dns-sd._udp.local" :instance "_hap._udp.local"}]
+          (is (= [{:type "_services._dns-sd._udp.local" :instance "_http._tcp.local" :ttl 60}
+                  {:type "_services._dns-sd._udp.local" :instance "_hap._udp.local" :ttl 60}]
                  (lookup "_SERVICES._DNS-SD._UDP.LOCAL"))))))))
 
 (deftest multiple-resources-lookup-test
@@ -171,13 +172,13 @@
                      ssh-results))))
 
           (testing "matching domain suffix"
-            (is (= 4 (count (lookup ".local")))))
+            (is (= 4 (count (lookup "local")))))
 
-          (testing "empty string query matches all registered resources"
-            (is (= 4 (count (lookup ""))))))))))
+          (testing "empty string query does not match registered resources"
+            (is (empty? (lookup "")))))))))
 
 (deftest multiple-registrations-same-name-test
-  (testing "registering multiple entries with the same name retains all entries"
+  (testing "registering another entry with the same name replaces the previous entry"
     (let [registry (create-service-registry no-ip-lookup)
           service-name "printer._ipp._tcp.local"
           first-info {:servers [{:host "p1.local" :port 631}] :status "idle"}
@@ -187,9 +188,8 @@
           (register service-name first-info)
           (register service-name second-info)
           (let [results (lookup service-name)]
-            (is (= 2 (count results)))
-            (is (= [(assoc first-info :type service-name :instance service-name :hosts [])
-                    (assoc second-info :type service-name :instance service-name :hosts [])]
+            (is (= 1 (count results)))
+            (is (= [(assoc second-info :type service-name :instance service-name :hosts [])]
                    results))))))))
 
 (deftest registry-isolation-test
@@ -199,8 +199,8 @@
       (reg1 (fn [_ register] (register "svc-1._http._tcp.local" {:reg 1})))
       (reg2 (fn [_ register] (register "svc-2._http._tcp.local" {:reg 2})))
 
-      (is (= 1 (count (reg1 (fn [lookup _] (lookup ".local"))))))
-      (is (= 1 (count (reg2 (fn [lookup _] (lookup ".local"))))))
+      (is (= 1 (count (reg1 (fn [lookup _] (lookup "local"))))))
+      (is (= 1 (count (reg2 (fn [lookup _] (lookup "local"))))))
 
       (is (seq (reg1 (fn [lookup _] (lookup "svc-1._http._tcp.local")))))
       (is (empty? (reg1 (fn [lookup _] (lookup "svc-2._http._tcp.local")))))
