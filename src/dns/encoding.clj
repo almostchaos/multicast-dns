@@ -115,9 +115,8 @@
   (byte-array-concat
     (flatten
       (map (fn [name]
-             (cons
-               (long->byte (count name))
-               (to-byte-array name)))
+             (let [name-bytes (to-byte-array name)]
+               (cons (long->byte (alength name-bytes)) name-bytes)))
            path))
     [0]))
 
