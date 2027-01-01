@@ -85,18 +85,18 @@
                                  (let [ttl-left (or (get known-answers key) 0)
                                        known? (> ttl-left (/ ttl 2))
                                        ttl-duplicate (cache/lookup other-answers key 0)
-                                       duplicate? (>= ttl-duplicate ttl)]
+                                       duplicate? (>= ttl-duplicate ttl)
+                                       avoid-answer? (or known? duplicate?)]
 
-                                   (when duplicate?
-                                     (let [[from to response-type] key]
-                                       (debug
-                                         (str "duplicate " (type->str response-type) " answer,ttl=" ttl-duplicate "s") from "->" to)))
-                                   (when known?
-                                     (let [[from to response-type] key]
-                                       (debug
-                                         (str "known " (type->str response-type) " answer,ttl=" ttl-left "s") from "->" to)))
+                                   (if avoid-answer?
+                                     (let [[from to response-type] key
+                                           type (type->str response-type)]
+                                       (when duplicate?
+                                         (debug (str "duplicate " type " answer,ttl=" ttl-duplicate "s") from "->" to))
+                                       (when known?
+                                         (debug (str "known " type " answer,ttl=" ttl-left "s") from "->" to))))
 
-                                   (not (or known? duplicate?))))]
+                                   (not avoid-answer?)))]
 
                    (->> queries
                         (map (fn [{type :QTYPE name :QNAME}]
