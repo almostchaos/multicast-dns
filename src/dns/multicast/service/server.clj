@@ -124,7 +124,9 @@
                               (try
                                 (async/<!! (async/timeout (random-int min-delay max-delay)))
                                 (let [data (answer answer? service-record)]
-                                  (when data (send-socket address port data)))
+                                  (when data
+                                    (send-socket address port data)
+                                    (debug "sent" (alength data) "bytes to" address ":" port)))
                                 (catch Exception e
                                   (warn "cannot respond to query," (.getMessage e))))))))))))))
 
