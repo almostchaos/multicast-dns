@@ -94,12 +94,11 @@
                                        avoid-answer? (or known? duplicate?)]
 
                                    (if avoid-answer?
-                                     (let [[from to response-type] key
-                                           type-name (type->str response-type)]
+                                     (let [type-name (type->str type)]
                                        (when duplicate?
-                                         (debug (str "duplicate " type-name " answer,ttl=" ttl-duplicate "s") from "->" to))
+                                         (debug (str "duplicate " type-name " answer,ttl=" ttl-duplicate "s") name "->" rdata))
                                        (when known?
-                                         (debug (str "known " type-name " answer,ttl=" ttl-left "s") from "->" to))))
+                                         (debug (str "known " type-name " answer,ttl=" ttl-left "s") name "->" rdata))))
 
                                    (not avoid-answer?)))]
 
@@ -116,7 +115,6 @@
                                     (or (nil? answer) (empty? service-records)))))
                         (mapcat (fn [[answer service-records]]
                                   (map (fn [service-record] [answer service-record])
-
                                        service-records)))
                         (run!
                           (fn [[answer service-record]]
