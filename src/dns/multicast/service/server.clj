@@ -32,7 +32,7 @@
     "UNKNOWN"))
 
 (defn- normalized-key [name rdata type]
-  [(lower-case name) (lower-case rdata) type])
+  [(lower-case name) (lower-case (or rdata "")) type])
 
 (defn- channel->sequence [exit channel]
   (lazy-seq
