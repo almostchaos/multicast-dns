@@ -95,11 +95,11 @@
 
                                    (if avoid-answer?
                                      (let [[from to response-type] key
-                                           type (type->str response-type)]
+                                           type-name (type->str response-type)]
                                        (when duplicate?
-                                         (debug (str "duplicate " type " answer,ttl=" ttl-duplicate "s") from "->" to))
+                                         (debug (str "duplicate " type-name " answer,ttl=" ttl-duplicate "s") from "->" to))
                                        (when known?
-                                         (debug (str "known " type " answer,ttl=" ttl-left "s") from "->" to))))
+                                         (debug (str "known " type-name " answer,ttl=" ttl-left "s") from "->" to))))
 
                                    (not avoid-answer?)))]
 
