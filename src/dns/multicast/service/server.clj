@@ -1,8 +1,8 @@
 (ns dns.multicast.service.server
   (:require
-    [clojure.string :as string :refer [lower-case]]
     [clojure.core.async :as async :refer [alts!! go offer!]]
     [clojure.core.cache.wrapped :as cache]
+    [clojure.string :refer [lower-case]]
     [dns.encoding :refer :all]
     [dns.message :refer :all]
     [socket.nio.udp :refer [socket]]
@@ -30,6 +30,9 @@
     type:TXT "TXT"
     type:A "A"
     "UNKNOWN"))
+
+(defn- normalized-key [name rdata type]
+  [(lower-case name) (lower-case rdata) type])
 
 (defn- channel->sequence [exit channel]
   (lazy-seq
@@ -80,10 +83,10 @@
                        answers (take answer-count (drop query-count sections))
                        known-answers (reduce
                                        (fn [answers {name :NAME rdata :RDATA ttl :TTL type :TYPE}]
-                                         (let [key [(lower-case name) (lower-case rdata) type]]
+                                         (let [key (normalized-key name rdata type)]
                                            (assoc answers key ttl))) {} answers)
                        answer? (fn [[name rdata type] ttl]
-                                 (let [key [(lower-case name) (lower-case rdata) type]
+                                 (let [key (normalized-key name rdata type)
                                        ttl-left (or (get known-answers key) 0)
                                        known? (> ttl-left (/ ttl 2))
                                        ttl-duplicate (cache/lookup other-answers key 0)
@@ -137,7 +140,7 @@
                        answers (take (+ answer-count additional-answer-count) sections)]
                    (run!
                      (fn [{name :NAME rdata :RDATA type :TYPE ttl :TTL}]
-                       (cache/miss other-answers [(lower-case name) (lower-case rdata) type] ttl))
+                       (cache/miss other-answers (normalized-key name rdata type) ttl))
                      answers)))))))
 
     stop))
