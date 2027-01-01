@@ -43,7 +43,7 @@
                                hosts (->> servers
                                           (map (fn [{host :host}] (lookup-ip host)))
                                           (flatten))]
-                           (assoc record :type query :hosts hosts :ttl 120)))))))))
+                           (assoc record :type query :hosts hosts)))))))))
 
         register
         (fn [name info]
