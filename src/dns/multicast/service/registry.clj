@@ -30,7 +30,7 @@
                      (map
                        (fn [[name _]]
                          (let [service-instance (string/join "." (reverse (take 3 name)))]
-                           {:type "_services._dns-sd._udp.local" :instance service-instance :ttl 60})))
+                           {:type "_services._dns-sd._udp.local" :instance service-instance :ttl 4500})))
                      (distinct))
 
                 (->> @services
@@ -43,7 +43,7 @@
                                hosts (->> servers
                                           (map (fn [{host :host}] (lookup-ip host)))
                                           (flatten))]
-                           (assoc record :type query :hosts hosts)))))))))
+                           (assoc record :type query :hosts hosts :ttl 120)))))))))
 
         register
         (fn [name info]
