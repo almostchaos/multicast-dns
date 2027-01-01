@@ -1,5 +1,6 @@
 (ns dns.multicast.service.server
   (:require
+    [clojure.string :as string :refer [lower-case]]
     [clojure.core.async :as async :refer [alts!! go offer!]]
     [clojure.core.cache.wrapped :as cache]
     [dns.encoding :refer :all]
@@ -79,10 +80,11 @@
                        answers (take answer-count (drop query-count sections))
                        known-answers (reduce
                                        (fn [answers {name :NAME rdata :RDATA ttl :TTL type :TYPE}]
-                                         (let [key [name rdata type]]
+                                         (let [key [(lower-case name) (lower-case rdata) type]]
                                            (assoc answers key ttl))) {} answers)
-                       answer? (fn [key ttl]
-                                 (let [ttl-left (or (get known-answers key) 0)
+                       answer? (fn [[name rdata type] ttl]
+                                 (let [key [(lower-case name) (lower-case rdata) type]
+                                       ttl-left (or (get known-answers key) 0)
                                        known? (> ttl-left (/ ttl 2))
                                        ttl-duplicate (cache/lookup other-answers key 0)
                                        duplicate? (>= ttl-duplicate ttl)
@@ -135,7 +137,7 @@
                        answers (take (+ answer-count additional-answer-count) sections)]
                    (run!
                      (fn [{name :NAME rdata :RDATA type :TYPE ttl :TTL}]
-                       (cache/miss other-answers [name rdata type] ttl))
+                       (cache/miss other-answers [(lower-case name) (lower-case rdata) type] ttl))
                      answers)))))))
 
     stop))
