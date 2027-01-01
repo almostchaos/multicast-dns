@@ -1,7 +1,6 @@
 (ns dns.multicast.service.registry
   (:gen-class)
-  (:require [clojure.pprint :refer [pprint]]
-            [clojure.string :as string :refer [lower-case split]]))
+  (:require [clojure.string :refer [join lower-case split]]))
 
 (defn- name->key [name]
   (reverse (map lower-case (split name #"\."))))
@@ -29,7 +28,7 @@
                            (matches-key-start? tcp-services name))))
                      (map
                        (fn [[name _]]
-                         (let [service-instance (string/join "." (reverse (take 3 name)))]
+                         (let [service-instance (join "." (reverse (take 3 name)))]
                            {:type "_services._dns-sd._udp.local" :instance service-instance :ttl 4500})))
                      (distinct))
 
@@ -57,15 +56,14 @@
   (let [hosts (atom {})
         lookup
         (fn [hostname]
-          (if-let [ips (when hostname (get @hosts (string/lower-case hostname)))]
+          (if-let [ips (when hostname (get @hosts (lower-case hostname)))]
             (map (fn [ip] {:host hostname :ip ip}) ips) []))
 
         register
         (fn [hostname ip]
-          (pprint [hostname ip])
-          (let [host (string/lower-case hostname)
+          (let [host (lower-case hostname)
                 ips (get @hosts host)]
             (swap! hosts assoc host
-                   (if ips (conj ips ip) [ip]))))]
+                   (if ips (set (conj ips ip)) [ip]))))]
 
     (fn [control] (control lookup register))))
